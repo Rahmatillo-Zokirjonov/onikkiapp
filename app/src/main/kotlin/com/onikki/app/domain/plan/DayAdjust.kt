@@ -33,7 +33,7 @@ data class DayChanges(
     val titles: Map<String, String> = emptyMap()
 )
 
-enum class ItemSource { PLAN, MOVED, EXTRA }
+enum class ItemSource { PLAN, MOVED, EXTRA, HABIT }
 
 /** One line of the adjusted day. [key] is stable for a plan block (its time and title in the plan). */
 data class PlanItem(
@@ -45,7 +45,11 @@ data class PlanItem(
     val source: ItemSource,
     val block: DayBlock? = null,
     val extra: ExtraTask? = null,
-    val conflict: Boolean = false
+    val conflict: Boolean = false,
+    /** A habit with a time (shown in the day, ticked off — not moved or swapped). */
+    val habitId: Long? = null,
+    val icon: String? = null,
+    val done: Boolean = false
 ) {
     val minutes: Long get() = ChronoUnit.MINUTES.between(start, end).coerceAtLeast(0)
     /** Free time ("Dam olish", "Bo'sh vaqt") that other things may take. */
@@ -107,7 +111,7 @@ object DayAdjust {
 
     /** The plan blocks a task from [start] to [end] would push out (free time doesn't count). */
     fun displaced(day: List<PlanItem>, start: LocalTime, end: LocalTime, after: LocalTime): List<Displaced> {
-        val hit = day.filter { it.source != ItemSource.EXTRA && !it.free && it.kind != BlockKind.SLEEP && it.overlaps(start, end) }
+        val hit = day.filter { it.source != ItemSource.EXTRA && it.source != ItemSource.HABIT && !it.free && it.kind != BlockKind.SLEEP && it.overlaps(start, end) }
         // Each suggestion takes its slot, so two pushed-out blocks don't get the same free time.
         val taken = ArrayList<Pair<LocalTime, LocalTime>>()
         taken += start to end

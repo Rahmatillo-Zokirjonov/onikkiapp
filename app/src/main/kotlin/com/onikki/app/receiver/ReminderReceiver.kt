@@ -95,6 +95,20 @@ class ReminderReceiver : BroadcastReceiver() {
                 com.onikki.app.domain.notifications.PlanNotifier.show(context, key, title, text, level)
             }
 
+            ReminderType.HABIT_ITEM -> {
+                val habit = db.habitDao().findById(refId) ?: return
+                // Already done today → nothing to remind.
+                if (db.habitLogDao().findForDate(habit.id, today)?.isDone == true) return
+                val meta = com.onikki.app.data.local.HabitMetaStore(context).get(habit.id)
+                val time = meta.time ?: return
+                com.onikki.app.domain.notifications.PlanNotifier.show(
+                    context, key,
+                    title = "${habit.icon} ${habit.name}",
+                    text = "Odat vaqti · ${hhmm(time)} · ${meta.stars}" + if (habit.dailyTarget > 1) " · bugun ${habit.dailyTarget} marta" else "",
+                    level = meta.level
+                )
+            }
+
             ReminderType.DAY_END -> {
                 val planStore = com.onikki.app.data.local.PlanStore(context)
                 if (!planStore.eveningNotify() || planStore.load() == null) return

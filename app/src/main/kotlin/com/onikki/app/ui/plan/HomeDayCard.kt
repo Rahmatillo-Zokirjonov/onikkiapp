@@ -117,7 +117,7 @@ fun HomeDayCard(onOpenFull: () -> Unit, overdueTasks: Int = 0) {
         }
         HorizontalPager(state = pager, pageSpacing = 10.dp, key = { cards.getOrNull(it)?.key ?: it }) { page ->
             cards.getOrNull(page)?.let { item ->
-                DayPage(item, s, onOpen = onOpenFull, onEdit = { editing = item }, onRemove = { viewModel.skip(item) }, onMove = { moving = item }, onSwap = { swapping = item })
+                DayPage(item, s, onOpen = onOpenFull, onEdit = { editing = item }, onRemove = { viewModel.skip(item) }, onMove = { moving = item }, onSwap = { swapping = item }, onHabitDone = { viewModel.markHabitDone(item) })
             }
         }
         // Where you are in the day: one dot per card, the current one long.
@@ -158,7 +158,7 @@ fun HomeDayCard(onOpenFull: () -> Unit, overdueTasks: Int = 0) {
 }
 
 @Composable
-private fun DayPage(item: PlanItem, s: TodayPlanState, onOpen: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit, onMove: () -> Unit, onSwap: () -> Unit) {
+private fun DayPage(item: PlanItem, s: TodayPlanState, onOpen: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit, onMove: () -> Unit, onSwap: () -> Unit, onHabitDone: () -> Unit) {
     val colors = LocalOnIkkiColors.current
     val tint = itemColor(item)
     val now = item.isNow(s.now)
@@ -185,6 +185,10 @@ private fun DayPage(item: PlanItem, s: TodayPlanState, onOpen: () -> Unit, onEdi
             Box {
                 Text(text = "⋮", color = colors.text.muted(0.7f), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(CircleShape).clickable { menu = true }.padding(horizontal = 10.dp, vertical = 2.dp))
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (item.habitId != null) {
+                        DropdownMenuItem(text = { Text(if (item.done) "✓ Bugun bajarildi" else "✓ Bajardim") }, onClick = { menu = false; if (!item.done) onHabitDone() })
+                        return@DropdownMenu
+                    }
                     DropdownMenuItem(text = { Text("✎ Tahrirlash") }, onClick = { menu = false; onEdit() })
                     DropdownMenuItem(text = { Text("📅 Boshqa kunga o'tkazish") }, onClick = { menu = false; onMove() })
                     DropdownMenuItem(text = { Text("⇄ Almashtirish") }, onClick = { menu = false; onSwap() })
@@ -199,7 +203,7 @@ private fun DayPage(item: PlanItem, s: TodayPlanState, onOpen: () -> Unit, onEdi
             if (headline != item.title) Text(text = headline, color = colors.text.muted(0.7f), fontSize = 14.sp, fontFamily = OnIkkiFontFamily, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         Text(
-            text = "⏱ ${duration(item.minutes)}" + (if (item.source == ItemSource.EXTRA) " · qo'shimcha ish" else "") + (if (item.source == ItemSource.MOVED) " · ko'chirilgan" else "") + (if (item.conflict) " · ⚠ to'qnashuv" else ""),
+            text = (if (item.habitId != null) (if (item.done) "🔁 odat · ✓ bajarildi" else "🔁 odat") else "⏱ ${duration(item.minutes)}") + (if (item.source == ItemSource.EXTRA) " · qo'shimcha ish" else "") + (if (item.source == ItemSource.MOVED) " · ko'chirilgan" else "") + (if (item.conflict) " · ⚠ to'qnashuv" else ""),
             color = if (item.conflict) colors.warmAccent else colors.text.muted(0.5f),
             fontSize = 12.sp,
             fontFamily = OnIkkiFontFamily

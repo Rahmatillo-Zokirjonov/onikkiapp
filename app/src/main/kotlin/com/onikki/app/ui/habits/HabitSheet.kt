@@ -52,8 +52,9 @@ private val NAME_SUGGESTIONS = linkedMapOf(
 @Composable
 fun HabitSheet(
     habit: Habit?,
+    meta: com.onikki.app.domain.habits.HabitMeta = com.onikki.app.domain.habits.HabitMeta(),
     onDismiss: () -> Unit,
-    onSave: (name: String, icon: String, dailyTarget: Int, activeDays: Int) -> Unit,
+    onSave: (name: String, icon: String, dailyTarget: Int, activeDays: Int, meta: com.onikki.app.domain.habits.HabitMeta) -> Unit,
     onDelete: () -> Unit
 ) {
     val colors = LocalOnIkkiColors.current
@@ -64,6 +65,9 @@ fun HabitSheet(
     var icon by rememberSaveable(key) { mutableStateOf(habit?.icon ?: ICON_CHOICES.first()) }
     var dailyTarget by rememberSaveable(key) { mutableStateOf(habit?.dailyTarget?.coerceAtLeast(1) ?: 1) }
     var activeDays by rememberSaveable(key) { mutableStateOf(habit?.activeDays ?: ALL_DAYS) }
+    var importance by rememberSaveable(key) { mutableStateOf(meta.importance) }
+    var timeText by rememberSaveable(key) { mutableStateOf(meta.time?.let { "%02d:%02d".format(it.hour, it.minute) } ?: "") }
+    var level by rememberSaveable(key) { mutableStateOf(meta.level) }
     var error by remember { mutableStateOf<String?>(null) }
 
     OnIkkiSheet(title = if (habit == null) "Yangi odat" else "Odatni tahrirlash", onDismiss = onDismiss) {
@@ -168,13 +172,42 @@ fun HabitSheet(
             }
         )
 
+
+        // How much it matters, when it's done and how loudly it reminds.
+        SheetFieldLabel("Muhimligi")
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            com.onikki.app.domain.habits.HabitMeta.IMPORTANCE.forEach { (n, label) ->
+                androidx.compose.material3.FilterChip(
+                    selected = importance == n,
+                    onClick = { importance = n },
+                    label = { Text("${"★".repeat(n)} $label") }
+                )
+            }
+        }
+        SheetFieldLabel("Vaqti (ixtiyoriy) — shu vaqtda eslatadi va kunlik rejada chiqadi")
+        OutlinedTextField(
+            value = timeText,
+            onValueChange = { timeText = it.take(5); error = null },
+            placeholder = { Text("masalan 07:00") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (timeText.isNotBlank()) {
+            SheetFieldLabel("Eslatma")
+            com.onikki.app.ui.plan.LevelChips(level) { level = it }
+        }
+
         SheetErrorText(error)
         SheetActions(
             onSave = {
                 when {
                     name.isBlank() -> error = "Odat nomini yozing"
                     activeDays == 0 -> error = "Kamida bitta kunni tanlang"
-                    else -> onSave(name, icon, dailyTarget, activeDays)
+                    timeText.isNotBlank() && com.onikki.app.domain.plan.StudyPlanParser.timeRange(timeText) == null -> error = "Vaqtni 07:00 kabi yozing"
+                    else -> onSave(
+                        name, icon, dailyTarget, activeDays,
+                        com.onikki.app.domain.habits.HabitMeta(importance, com.onikki.app.domain.plan.StudyPlanParser.timeRange(timeText)?.first, level)
+                    )
                 }
             },
             onDelete = if (habit != null) onDelete else null

@@ -72,7 +72,17 @@ class ReminderScheduler(private val context: Context) {
             (0..1).map { today.plusDays(it.toLong()).atTime(22, 15) }.filter { it.isAfter(now) }
                 .map { PlannedReminder("dayend:${it.toLocalDate()}", ReminderType.DAY_END, it) }
         } else emptyList()
-        apply(plan + chain + morning + blocks + evening)
+        // Habits with a time: at that time on their days, at their own level.
+        val metaStore = com.onikki.app.data.local.HabitMetaStore(context)
+        val habitAlarms = db.habitDao().observeAll().first().flatMap { h ->
+            val m = metaStore.get(h.id)
+            val time = m.time
+            if (time == null || m.level == com.onikki.app.domain.plan.NotifyLevel.OFF) emptyList()
+            else (0..1).map { today.plusDays(it.toLong()) }.filter { h.isActiveOn(it) }.map { it.atTime(time) }
+                .filter { it.isAfter(now) && !it.isAfter(now.plusHours(ReminderPlanner.HORIZON_HOURS)) }
+                .map { PlannedReminder("habit@${it.toLocalDate()}@${h.id}", ReminderType.HABIT_ITEM, it, refId = h.id) }
+        }
+        apply(plan + chain + morning + blocks + evening + habitAlarms)
     }
 
     private fun apply(plan: List<PlannedReminder>) {

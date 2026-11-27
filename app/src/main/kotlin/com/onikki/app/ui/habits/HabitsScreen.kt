@@ -63,7 +63,8 @@ import java.time.DayOfWeek
 fun HabitsRoute() {
     val app = LocalContext.current.applicationContext as OnIkkiApplication
     val habitRepository = remember { HabitRepository(app.database.habitDao(), app.database.habitLogDao()) }
-    val viewModel: HabitsViewModel = viewModel(factory = HabitsViewModel.factory(habitRepository))
+    val metaStore = remember { com.onikki.app.data.local.HabitMetaStore(app) }
+    val viewModel: HabitsViewModel = viewModel(factory = HabitsViewModel.factory(habitRepository, metaStore) { com.onikki.app.domain.notifications.ReminderScheduler(app).resync() })
     val state by viewModel.uiState.collectAsState()
     var openHabitId by rememberSaveable { mutableStateOf<Long?>(null) }
     val openStats = openHabitId?.let(state::find)
@@ -95,9 +96,10 @@ fun HabitsRoute() {
     state.sheet?.let { target ->
         HabitSheet(
             habit = target.habit,
+            meta = target.habit?.let { state.meta(it.id) } ?: com.onikki.app.domain.habits.HabitMeta(),
             onDismiss = viewModel::dismissSheet,
-            onSave = { name, icon, dailyTarget, activeDays ->
-                viewModel.saveHabit(target.habit, name, icon, dailyTarget, activeDays)
+            onSave = { name, icon, dailyTarget, activeDays, meta ->
+                viewModel.saveHabit(target.habit, name, icon, dailyTarget, activeDays, meta)
             },
             onDelete = { target.habit?.let(viewModel::deleteHabit) }
         )
@@ -144,14 +146,37 @@ fun HabitsScreen(
             }
         }
 
+        // Today at a glance: how much of today's habits is done.
+        if (state.dueTodayCount > 0) item(key = "today") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                com.onikki.app.ui.components.LinearProgressTrack(
+                    progress = state.doneTodayCount / state.dueTodayCount.toFloat(),
+                    trackColor = colors.neutral800,
+                    progressColor = colors.accent,
+                    height = 8.dp
+                )
+                Text(
+                    text = if (state.doneTodayCount == state.dueTodayCount) "🎉 Bugungi odatlarning hammasi bajarildi" else "Yana ${state.dueTodayCount - state.doneTodayCount} ta odat qoldi",
+                    color = colors.text.muted(0.55f),
+                    fontSize = 12.sp,
+                    fontFamily = OnIkkiFontFamily
+                )
+            }
+        }
         state.topStreak?.let { top -> item(key = "streak") { TopStreakCard(top) } }
 
         if (state.isLoaded && state.habits.isEmpty()) {
             item(key = "empty") { EmptyHabits(onAddHabit) }
         }
 
-        items(state.habits, key = { it.habit.id }) { stats ->
-            HabitRow(stats = stats, onTapToday = { onTapToday(stats) }, onOpen = { onOpenHabit(stats) })
+        // Grouped: to do (most important first), done, resting today.
+        state.habits.groupBy { com.onikki.app.domain.habits.HabitOrder.groupOf(it) }.toSortedMap().forEach { (group, list) ->
+            item(key = "g-${group.name}") {
+                Text(text = "${group.label} · ${list.size}".uppercase(), color = colors.text.muted(0.55f), style = OnIkkiType.kicker, modifier = Modifier.padding(top = 6.dp))
+            }
+            items(list, key = { it.habit.id }) { stats ->
+                HabitRow(stats = stats, meta = state.meta(stats.habit.id), onTapToday = { onTapToday(stats) }, onOpen = { onOpenHabit(stats) })
+            }
         }
     }
 }
@@ -232,7 +257,7 @@ private fun weekBarColor(fraction: Float?, colors: OnIkkiColorTokens): Color = w
 }
 
 @Composable
-private fun HabitRow(stats: HabitStats, onTapToday: () -> Unit, onOpen: () -> Unit) {
+private fun HabitRow(stats: HabitStats, meta: com.onikki.app.domain.habits.HabitMeta, onTapToday: () -> Unit, onOpen: () -> Unit) {
     val colors = LocalOnIkkiColors.current
     OnIkkiCard(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
@@ -252,7 +277,11 @@ private fun HabitRow(stats: HabitStats, onTapToday: () -> Unit, onOpen: () -> Un
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (stats.isActiveToday) scheduleLabel(stats.habit) else "bugun dam · ${scheduleLabel(stats.habit)}",
+                    text = listOfNotNull(
+                        meta.stars,
+                        meta.time?.let { "⏰ %02d:%02d %s".format(it.hour, it.minute, meta.level.icon) },
+                        if (stats.isActiveToday) scheduleLabel(stats.habit) else "bugun dam · ${scheduleLabel(stats.habit)}"
+                    ).joinToString(" · "),
                     color = colors.text.muted(0.5f),
                     fontSize = 11.sp,
                     fontFamily = OnIkkiFontFamily,

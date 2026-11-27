@@ -29,9 +29,9 @@ class HabitRepository(
             habits.map { HabitStatsCalculator.compute(it, byHabit[it.id].orEmpty(), today) }
         }
 
-    suspend fun addHabit(name: String, icon: String, dailyTarget: Int, activeDays: Int) {
+    /** Returns the new habit's id. */
+    suspend fun addHabit(name: String, icon: String, dailyTarget: Int, activeDays: Int): Long =
         habitDao.insert(Habit(name = name, icon = icon, dailyTarget = dailyTarget, activeDays = activeDays))
-    }
 
     suspend fun updateHabit(habit: Habit) {
         habitDao.update(habit)

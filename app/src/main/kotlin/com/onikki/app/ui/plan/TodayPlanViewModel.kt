@@ -28,6 +28,7 @@ import com.onikki.app.domain.plan.StudyPlanParser
 import com.onikki.app.domain.vocab.ImportedWord
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -40,6 +41,8 @@ data class TodayPlanState(
     val date: LocalDate = LocalDate.now(),
     val now: LocalTime = LocalTime.now(),
     val blocks: List<DayBlock> = emptyList(),
+    /** Habits with a time on this day, as day items. */
+    val habitItems: List<PlanItem> = emptyList(),
     /** The day as it really goes (extra tasks, moves, skips applied). */
     val items: List<PlanItem> = emptyList(),
     val changes: DayChanges = DayChanges(),
@@ -81,6 +84,8 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
     private val db = (application as OnIkkiApplication).database
     private val ai = AiRepository(application, db)
     private val learn = LearnRepository(db)
+    private val habitMeta = com.onikki.app.data.local.HabitMetaStore(application)
+    private val habits = com.onikki.app.data.repository.HabitRepository(db.habitDao(), db.habitLogDao())
 
     private val _state = MutableStateFlow(TodayPlanState(morning = store.morningNotify(), blockNotify = store.blockNotify()))
     val state: StateFlow<TodayPlanState> = _state
@@ -122,7 +127,7 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             val changes = store.dayChanges(date)
-            _state.update { it.copy(words = store.dayWords(date), pack = store.pack(date)) }
+            _state.update { it.copy(words = store.dayWords(date), pack = store.pack(date), habitItems = habitItemsOn(date)) }
             applyChanges(changes, save = false)
         }
     }
@@ -132,8 +137,13 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
     /** Lays the day out with [changes] (and saves them, re-planning the alerts). */
     private fun applyChanges(changes: DayChanges, save: Boolean = true) {
         val s = _state.value
-        val items = DayAdjust.apply(s.blocks, changes)
-        _state.update { it.copy(changes = changes, items = items, levels = items.associate { i -> i.key to store.level(s.date, i) }) }
+        val items = (DayAdjust.apply(s.blocks, changes) + s.habitItems).sortedWith(compareBy({ it.start }, { it.end }))
+        val metas = habitMeta.all()
+        _state.update {
+            it.copy(changes = changes, items = items, levels = items.associate { i ->
+                i.key to (i.habitId?.let { id -> metas[id]?.level ?: NotifyLevel.NORMAL } ?: store.level(s.date, i))
+            })
+        }
         if (save) viewModelScope.launch {
             store.saveDayChanges(s.date, changes)
             runCatching { ReminderScheduler(getApplication()).resync() }
@@ -299,6 +309,30 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
                 AiOutcome.NoKey -> _state.update { it.copy(checking = false, writingError = NO_KEY) }
                 AiOutcome.Offline -> _state.update { it.copy(checking = false, writingError = "Internet kerak (matnni AI tekshiradi)") }
             }
+        }
+    }
+
+    // ------------------------------------------------------------ habits in the day
+
+    /** Habits scheduled on [date] that have a time: a 15-minute item each (ticked off, not moved). */
+    private suspend fun habitItemsOn(date: LocalDate): List<PlanItem> {
+        val metas = habitMeta.all()
+        val logs = db.habitLogDao().observeByDate(date).first().associateBy { it.habitId }
+        return db.habitDao().observeAll().first().filter { it.isActiveOn(date) }.mapNotNull { h ->
+            val time = metas[h.id]?.time ?: return@mapNotNull null
+            val end = time.plusMinutes(15).let { if (it.isAfter(time)) it else LocalTime.MAX }
+            PlanItem("h:${h.id}", h.name, null, time, end, ItemSource.HABIT, habitId = h.id, icon = h.icon, done = logs[h.id]?.isDone == true)
+        }
+    }
+
+    fun markHabitDone(item: PlanItem) {
+        val id = item.habitId ?: return
+        val date = _state.value.date
+        viewModelScope.launch {
+            val habit = db.habitDao().findById(id) ?: return@launch
+            habits.setCount(habit, date, habit.dailyTarget.coerceAtLeast(1))
+            _state.update { it.copy(habitItems = habitItemsOn(date)) }
+            applyChanges(_state.value.changes, save = false)
         }
     }
 

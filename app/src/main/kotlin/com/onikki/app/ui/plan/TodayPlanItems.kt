@@ -57,9 +57,11 @@ import java.time.temporal.ChronoUnit
 
 private val EXTRA_COLOR = Color(0xFFFF8A3D)
 
-internal fun itemColor(item: PlanItem): Color = item.kind?.let(::kindColor) ?: EXTRA_COLOR
+private val HABIT_COLOR = Color(0xFF9C7BEA)
 
-internal fun itemIcon(item: PlanItem): String = item.kind?.icon ?: "⚡"
+internal fun itemColor(item: PlanItem): Color = item.kind?.let(::kindColor) ?: if (item.habitId != null) HABIT_COLOR else EXTRA_COLOR
+
+internal fun itemIcon(item: PlanItem): String = item.icon ?: item.kind?.icon ?: "⚡"
 
 /** Big card: what is on now (how long is left) or what comes next (how soon). */
 @Composable
@@ -123,6 +125,7 @@ internal fun ItemRow(item: PlanItem, s: TodayPlanState, open: Boolean, onToggle:
                         now -> "  · hozir"
                         item.source == ItemSource.MOVED -> "  · ko'chirildi"
                         item.source == ItemSource.EXTRA -> "  · kutilmagan ish"
+                        item.habitId != null -> if (item.done) "  · odat ✓" else "  · odat"
                         else -> ""
                     } + if (item.conflict) "  · ⚠ to'qnashuv" else "",
                     color = if (item.conflict) colors.warmAccent else if (now) tint else colors.text.muted(if (past) 0.35f else 0.55f),
@@ -152,6 +155,12 @@ private fun ItemDetails(item: PlanItem, s: TodayPlanState, level: NotifyLevel, v
         onDeleteWeekly = { viewModel.deleteBlockWeekly(item); editing = false }
     )
     Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (item.habitId != null) {
+            // A habit: tick it off here; its time and reminder are set in Odatlar.
+            Text(text = if (item.done) "✓ Bugun bajarildi" else "🔁 Odat — bajargach belgilang", color = if (item.done) colors.accent else colors.text.muted(0.6f), fontSize = 13.sp, fontFamily = OnIkkiFontFamily)
+            if (!item.done) OnIkkiButton(text = "✓ Bajardim", onClick = { viewModel.markHabitDone(item) }, modifier = Modifier.fillMaxWidth())
+            return@Column
+        }
         Text(text = "⏱ ${duration(item.minutes)}", color = colors.text.muted(0.5f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
         item.block?.let { blk -> BlockContent(blk, item, s, viewModel, onAction) }
         if (!item.free) {
