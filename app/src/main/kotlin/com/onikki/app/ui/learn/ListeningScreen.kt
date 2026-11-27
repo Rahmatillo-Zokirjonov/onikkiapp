@@ -70,8 +70,10 @@ import com.onikki.app.ui.vocabulary.rememberSpeaker
 
 /** O'rganish → Listening: texts by level, listen first, then fill the gaps. */
 @Composable
-fun ListeningRoute(onBack: () -> Unit) {
+fun ListeningRoute(onBack: () -> Unit, lessonWords: List<String>? = null) {
     val viewModel: ListeningViewModel = viewModel()
+    // From the daily lesson: a text on today's words, written right away.
+    LaunchedEffect(lessonWords) { if (!lessonWords.isNullOrEmpty()) viewModel.writeWithAi(lessonWords) }
     val home by viewModel.home.collectAsState()
     val session by viewModel.session.collectAsState()
     val ai by viewModel.aiState.collectAsState()

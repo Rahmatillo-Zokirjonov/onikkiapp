@@ -139,6 +139,21 @@ class PlanStore(context: Context) {
         prefs.edit().putInt("test_$date", percent).apply()
     }
 
+    /** The daily lesson's finished steps for [date]. */
+    fun lessonDone(date: LocalDate): Set<com.onikki.app.domain.plan.LessonStep> =
+        com.onikki.app.domain.plan.DailyLesson.decode(prefs.getString("lesson_$date", null))
+
+    fun setLessonDone(date: LocalDate, done: Set<com.onikki.app.domain.plan.LessonStep>) {
+        prefs.edit().putString("lesson_$date", com.onikki.app.domain.plan.DailyLesson.encode(done)).apply()
+    }
+
+    /** A YouTube channel the user likes, added to the lesson searches. */
+    fun youtubeChannel(): String = prefs.getString("yt_channel", "").orEmpty()
+
+    fun setYoutubeChannel(name: String) {
+        prefs.edit().putString("yt_channel", name.trim()).apply()
+    }
+
     /** The evening "kun yakuni" reminder. */
     fun eveningNotify(): Boolean = prefs.getBoolean("evening", true)
 

@@ -55,9 +55,11 @@ import com.onikki.app.ui.theme.muted
 
 /** O'rganish → Podkastlar: 1–3 minute listening, then questions, then "qancha tushundim" in %. */
 @Composable
-fun PodcastRoute(suggested: String, onBack: () -> Unit) {
+fun PodcastRoute(suggested: String, onBack: () -> Unit, lessonWords: List<String>? = null) {
     val viewModel: PodcastViewModel = viewModel()
     LaunchedEffect(suggested) { viewModel.setSuggested(suggested) }
+    // From the daily lesson: a short podcast on today's words, written right away.
+    LaunchedEffect(lessonWords) { if (!lessonWords.isNullOrEmpty()) viewModel.writeWithAi(2, lessonWords) }
     val home by viewModel.home.collectAsState()
     val session by viewModel.session.collectAsState()
     val aiState by viewModel.aiState.collectAsState()

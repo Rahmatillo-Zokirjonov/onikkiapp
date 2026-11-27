@@ -323,7 +323,7 @@ private fun MorningRow(on: Boolean, onChange: (Boolean) -> Unit) {
 
 /** The day's writing: the task, the text and the AI's feedback. */
 @Composable
-private fun WritingScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, onBack: () -> Unit) {
+internal fun WritingScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, onBack: () -> Unit) {
     val colors = LocalOnIkkiColors.current
     Column(
         modifier = Modifier.fillMaxSize().background(colors.background).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),

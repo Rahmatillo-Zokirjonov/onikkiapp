@@ -60,9 +60,13 @@ import com.onikki.app.ui.vocabulary.rememberSpeaker
 
 /** O'rganish → Speaking: read sentences aloud and see which words were understood. */
 @Composable
-fun SpeakingRoute(suggested: String, onBack: () -> Unit) {
+fun SpeakingRoute(suggested: String, onBack: () -> Unit, question: String? = null) {
     val viewModel: SpeakingViewModel = viewModel()
     LaunchedEffect(suggested) { viewModel.setSuggested(suggested) }
+    // From the daily lesson: the Excel day's own speaking question.
+    LaunchedEffect(question) {
+        if (!question.isNullOrBlank()) viewModel.openAnswer(com.onikki.app.domain.speaking.OralPrompt("plan-${question.hashCode()}", suggested, question, "Bugungi dastur savoli", emptyList()))
+    }
     val home by viewModel.home.collectAsState()
     val read by viewModel.read.collectAsState()
     val answer by viewModel.answer.collectAsState()

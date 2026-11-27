@@ -188,13 +188,13 @@ class ListeningViewModel(application: Application) : AndroidViewModel(applicatio
     fun close() { _session.value = null }
 
     /** AI writes a fresh text at the current level with words the user is learning. */
-    fun writeWithAi() {
+    fun writeWithAi(lessonWords: List<String>? = null) {
         val lvl = home.value.level
-        val learning = words.filter { it.status == WordStatus.LEARNING || it.unknownSince != null }.shuffled(random) +
+        val learning = if (!lessonWords.isNullOrEmpty()) emptyList() else words.filter { it.status == WordStatus.LEARNING || it.unknownSince != null }.shuffled(random) +
             words.filter { it.status == WordStatus.REVIEW }.shuffled(random)
         _aiState.value = AiWriteState.Loading
         viewModelScope.launch {
-            _aiState.value = when (val r = ai.writeListening(lvl, learning.map { it.english }.distinct().take(15))) {
+            _aiState.value = when (val r = ai.writeListening(lvl, (lessonWords ?: learning.map { it.english }).distinct().take(15))) {
                 is AiOutcome.Ok -> {
                     val id = dao.insertText(ListeningCustomText(level = lvl, title = r.value.first, body = r.value.second.joinToString("\n"), createdAt = System.currentTimeMillis()))
                     open(ListeningCustomText(id, lvl, r.value.first, r.value.second.joinToString("\n"), 0).toText())

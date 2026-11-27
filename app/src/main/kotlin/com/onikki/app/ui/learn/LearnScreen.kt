@@ -81,6 +81,7 @@ fun LearnRoute(onBack: () -> Unit) {
     var speakingOpen by rememberSaveable { mutableStateOf(false) }
     var chainOpen by rememberSaveable { mutableStateOf(false) }
     var flashOpen by rememberSaveable { mutableStateOf(false) }
+    var lessonOpen by rememberSaveable { mutableStateOf(false) }
     var pairsOpen by rememberSaveable { mutableStateOf(false) }
     var familiesOpen by rememberSaveable { mutableStateOf(false) }
     val sort by viewModel.sort.collectAsState()
@@ -90,6 +91,8 @@ fun LearnRoute(onBack: () -> Unit) {
         ConfusingPairsRoute(onBack = { pairsOpen = false })
     } else if (s == null && familiesOpen) {
         WordFamiliesRoute(onBack = { familiesOpen = false })
+    } else if (s == null && lessonOpen) {
+        DailyLessonRoute(onBack = { lessonOpen = false })
     } else if (s == null && flashOpen) {
         FlashcardRoute(onBack = { flashOpen = false })
     } else if (s == null && chainOpen) {
@@ -122,7 +125,7 @@ fun LearnRoute(onBack: () -> Unit) {
         LearnStatsScreen(stats, onBack = { statsOpen = false }, modes = modes)
     } else if (s == null) {
         BackHandler(onBack = onBack)
-        LearnHome(home, hearts, settings, viewModel, onBack, onStats = { statsOpen = true }, onListening = { listeningOpen = true }, onVerbs = { verbsOpen = true }, onGrammar = { grammarOpen = true }, onPodcasts = { podcastsOpen = true }, onSpeaking = { speakingOpen = true }, onChain = { chainOpen = true }, onFlash = { flashOpen = true }, onPairs = { pairsOpen = true }, onFamilies = { familiesOpen = true })
+        LearnHome(home, hearts, settings, viewModel, onBack, onStats = { statsOpen = true }, onListening = { listeningOpen = true }, onVerbs = { verbsOpen = true }, onGrammar = { grammarOpen = true }, onPodcasts = { podcastsOpen = true }, onSpeaking = { speakingOpen = true }, onChain = { chainOpen = true }, onFlash = { flashOpen = true }, onLesson = { lessonOpen = true }, onPairs = { pairsOpen = true }, onFamilies = { familiesOpen = true })
     } else {
         BackHandler(onBack = viewModel::close)
         when {
@@ -150,6 +153,7 @@ private fun LearnHome(
     onSpeaking: () -> Unit,
     onChain: () -> Unit,
     onFlash: () -> Unit,
+    onLesson: () -> Unit,
     onPairs: () -> Unit,
     onFamilies: () -> Unit
 ) {
@@ -198,6 +202,21 @@ private fun LearnHome(
                 color = colors.text.muted(0.5f),
                 fontSize = 12.sp,
                 fontFamily = OnIkkiFontFamily
+            )
+        }
+        item {
+            // 🇬🇧 Bugungi dars: the Excel programme's day — the first thing to do here.
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val plan by androidx.compose.runtime.produceState<com.onikki.app.domain.plan.StudyPlan?>(null) { value = com.onikki.app.data.local.PlanStore(context).load() }
+            val today = plan?.englishOn(java.time.LocalDate.now())
+            BigAction(
+                kicker = "🇬🇧 BUGUNGI DARS" + (today?.week?.takeIf { it > 0 }?.let { " · $it-HAFTA · ${com.onikki.app.domain.plan.DailyLesson.levelFor(it)}" } ?: ""),
+                title = today?.grammar?.let { com.onikki.app.domain.plan.DailyLesson.topicPhrase(it) } ?: if (plan == null) "Dasturni yuklang" else "Bugun dasturda dars yo'q",
+                subtitle = today?.let { "Grammatika · ${it.vocab.substringBefore(" / ")} · listening · speaking · writing · test" }
+                    ?: "Excel'dagi 12 haftalik dastur bo'yicha har kunning darsi shu yerda",
+                enabled = true,
+                primary = true,
+                onClick = onLesson
             )
         }
         item {

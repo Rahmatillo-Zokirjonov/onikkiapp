@@ -117,12 +117,12 @@ class PodcastViewModel(application: Application) : AndroidViewModel(application)
      * AI writes a podcast at the current level; it is vetted (length, question shape, every answer in its
      * line) and kept, then opened. Up to two tries, since a too-short text is the usual miss.
      */
-    fun writeWithAi(minutes: Int) {
+    fun writeWithAi(minutes: Int, lessonWords: List<String>? = null) {
         if (_ai.value is PodcastAiState.Loading) return
         val lvl = home.value.level
         _ai.value = PodcastAiState.Loading(minutes)
         viewModelScope.launch {
-            val words = db.vocabWordDao().getAll()
+            val words = lessonWords?.takeIf { it.isNotEmpty() } ?: db.vocabWordDao().getAll()
                 .filter { it.status == com.onikki.app.data.db.entity.WordStatus.LEARNING || it.unknownSince != null }
                 .shuffled().map { it.english }
             val avoid = home.value.podcasts.map { it.title }
