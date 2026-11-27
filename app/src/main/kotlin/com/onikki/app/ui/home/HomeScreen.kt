@@ -85,6 +85,7 @@ fun HomeRoute(
     onNavigateToAssistant: () -> Unit = {},
     onNavigateToLearn: () -> Unit = {},
     onNavigateToWordChain: () -> Unit = {},
+    onNavigateToTodayPlan: () -> Unit = {},
     onNavigateToTab: (OnIkkiTab) -> Unit = {}
 ) {
     val app = LocalContext.current.applicationContext as OnIkkiApplication
@@ -106,6 +107,7 @@ fun HomeRoute(
         onOpenAssistant = onNavigateToAssistant,
         onOpenLearn = onNavigateToLearn,
         onOpenWordChain = onNavigateToWordChain,
+        onOpenTodayPlan = onNavigateToTodayPlan,
         onOpenGoal = { id ->
             GoalDeepLink.request(id)
             onNavigateToTab(OnIkkiTab.PLAN)
@@ -135,6 +137,7 @@ fun HomeScreen(
     onOpenAssistant: () -> Unit,
     onOpenLearn: () -> Unit,
     onOpenWordChain: () -> Unit = {},
+    onOpenTodayPlan: () -> Unit = {},
     onOpenGoal: (Long) -> Unit,
     onOpenTab: (OnIkkiTab) -> Unit,
     onEditName: () -> Unit
@@ -151,6 +154,7 @@ fun HomeScreen(
     ) {
         GreetingHeader(name = state.name, now = state.now, onEditName = onEditName)
         NextPrayerCard(state)
+        com.onikki.app.ui.plan.StudyDayCard(onClick = onOpenTodayPlan)
         ModuleTiles(state, onOpenTab = onOpenTab)
         AttentionCard(
             overdueCount = state.overdueCount,

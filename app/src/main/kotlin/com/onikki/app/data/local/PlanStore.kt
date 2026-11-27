@@ -1,0 +1,66 @@
+package com.onikki.app.data.local
+
+import android.content.Context
+import android.net.Uri
+import com.onikki.app.domain.plan.StudyPlan
+import com.onikki.app.domain.plan.StudyPlanCodec
+import com.onikki.app.domain.plan.StudyPlanParser
+import com.onikki.app.domain.plan.XlsxReader
+import com.onikki.app.domain.vocab.ImportedWord
+import com.onikki.app.domain.vocab.VocabImport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.LocalDate
+
+/**
+ * The study plan imported from Excel, kept as a small text file in the app; plus what each day
+ * produced (the AI's 20 words, the writing) so it isn't asked again.
+ */
+class PlanStore(context: Context) {
+    private val app = context.applicationContext
+    private val dir = app.filesDir
+    private val file = File(dir, "study_plan.tsv")
+    private val prefs = app.getSharedPreferences("plan", Context.MODE_PRIVATE)
+
+    suspend fun load(): StudyPlan? = withContext(Dispatchers.IO) {
+        if (file.exists()) StudyPlanCodec.decode(file.readText()).takeUnless { it.isEmpty } else null
+    }
+
+    /** Reads the chosen .xlsx and keeps the plan; throws with a message the user can read. */
+    suspend fun import(uri: Uri): StudyPlan = withContext(Dispatchers.IO) {
+        val sheets = app.contentResolver.openInputStream(uri)?.use(XlsxReader::read) ?: error("Faylni ochib bo'lmadi")
+        val plan = StudyPlanParser.parse(sheets, LocalDate.now())
+        if (plan.isEmpty) error("Faylda \"Kunlik reja\" yoki \"Ingliz kunlik dastur\" varag'i topilmadi")
+        file.writeText(StudyPlanCodec.encode(plan))
+        prefs.edit().putLong("imported_at", System.currentTimeMillis()).apply()
+        plan
+    }
+
+    fun importedAt(): Long = prefs.getLong("imported_at", 0)
+
+    suspend fun dayWords(date: LocalDate): List<ImportedWord> = withContext(Dispatchers.IO) {
+        val f = File(dir, "plan_vocab_$date.txt")
+        if (f.exists()) VocabImport.parse(f.readText()) else emptyList()
+    }
+
+    suspend fun saveDayWords(date: LocalDate, words: List<ImportedWord>) = withContext(Dispatchers.IO) {
+        File(dir, "plan_vocab_$date.txt").writeText(words.joinToString("\n") { listOfNotNull(it.english, it.uzbek, it.example).joinToString(" | ") })
+    }
+
+    fun writing(date: LocalDate): String = prefs.getString("writing_$date", "").orEmpty()
+    fun writingFeedback(date: LocalDate): String? = prefs.getString("writing_fb_$date", null)
+
+    fun saveWriting(date: LocalDate, text: String, feedback: String?) {
+        val edit = prefs.edit().putString("writing_$date", text)
+        if (feedback != null) edit.putString("writing_fb_$date", feedback)
+        edit.apply()
+    }
+
+    /** The 06:00 "bugungi reja" notification. */
+    fun morningNotify(): Boolean = prefs.getBoolean("morning", true)
+
+    fun setMorningNotify(on: Boolean) {
+        prefs.edit().putBoolean("morning", on).apply()
+    }
+}

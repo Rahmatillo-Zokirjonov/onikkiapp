@@ -49,7 +49,13 @@ class ReminderScheduler(private val context: Context) {
             com.onikki.app.domain.vocab.ChainMemory.reminderTimes(now, ReminderPlanner.HORIZON_HOURS)
                 .map { PlannedReminder("chain:${it.toLocalDate()}:${it.hour}", ReminderType.CHAIN_WORD, it) }
         } else emptyList()
-        apply(plan + chain)
+        // The study plan's morning summary at 06:00 (📋 Bugun), when a plan is imported.
+        val planStore = com.onikki.app.data.local.PlanStore(context)
+        val morning = if (planStore.morningNotify() && planStore.load() != null) {
+            (0..1).map { today.plusDays(it.toLong()).atTime(6, 0) }.filter { it.isAfter(now) }
+                .map { PlannedReminder("dayplan:${it.toLocalDate()}", ReminderType.DAY_PLAN, it) }
+        } else emptyList()
+        apply(plan + chain + morning)
     }
 
     private fun apply(plan: List<PlannedReminder>) {

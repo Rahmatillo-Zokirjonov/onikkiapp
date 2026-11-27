@@ -64,6 +64,14 @@ class ReminderReceiver : BroadcastReceiver() {
         when (type) {
             ReminderType.REFRESH -> runCatching { com.onikki.app.data.repository.SheetSyncRepository(context, db).sync() }
 
+            ReminderType.DAY_PLAN -> {
+                val planStore = com.onikki.app.data.local.PlanStore(context)
+                if (!planStore.morningNotify()) return
+                val plan = planStore.load() ?: return
+                val (title, text) = com.onikki.app.domain.plan.BlockGuide.morningSummary(plan, today) ?: return
+                ReminderNotifier.show(context, key, ReminderChannel.DAY_PLAN, title = title, text = text)
+            }
+
             ReminderType.CHAIN_WORD -> {
                 val prefs = com.onikki.app.data.local.LearnPrefs(context)
                 if (!prefs.chainNotify()) return

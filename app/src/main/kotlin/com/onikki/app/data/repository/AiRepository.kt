@@ -66,6 +66,20 @@ Foydalanuvchi katta maqsadini beradi. Uni ketma-ket bajariladigan 3–6 ta bosqi
 Foydalanuvchining moliyasi va boshqa maqsadlari ham beriladi — pul bosqichlarini real daromadga moslab qo'y.
 Barcha matnlar o'zbek tilida, lotin alifbosida."""
 
+private const val TOPIC_WORDS_SYSTEM = """You prepare vocabulary for an Uzbek student of English (level A2, aiming for B1).
+Give exactly the requested number of useful English words or short phrases on the topic, common ones first,
+none from the "avoid" list. Write ONE word per line in exactly this form and nothing else:
+english | uzbek translation | short simple English example sentence
+No numbering, no headings, no extra text."""
+
+private const val WRITING_CHECK_SYSTEM = """Sen o'zbek talabaning inglizcha yozganini tekshiradigan ustozsan (daraja A2, maqsad B1).
+Javobni o'zbek tilida yoz. Tuzilishi:
+1) "Baho: N/10" — bitta qatorda.
+2) "Xatolar:" — har xatoni alohida qatorda: noto'g'ri → to'g'ri (qisqa sabab). Katta harf, nuqta va "is" tushib qolishiga alohida e'tibor ber.
+3) "Tuzatilgan matn:" — butun matnning to'g'ri varianti, inglizcha.
+4) "Maslahat:" — 1–2 ta qisqa maslahat.
+Topshiriqqa mos kelmasa, buni ham ayt."""
+
 private const val CHAIN_STORY_SYSTEM = """You write very short, simple English stories (A2–B1) for an Uzbek student who memorises a word list IN ORDER.
 Use EVERY given word exactly once and in EXACTLY the given order (a natural form such as past tense or plural is fine).
 Wrap each of those words in **double asterisks**; nothing else is bold. Make it vivid and easy to picture, about one short
@@ -280,6 +294,21 @@ class AiRepository(private val context: Context, private val db: AppDatabase) {
             is ClaudeResult.Success -> com.onikki.app.domain.ai.AiPlans.parseListening(r.text)?.let { AiOutcome.Ok(it) }
                 ?: AiOutcome.Failed("AI matn tuza olmadi, qayta urinib ko'ring")
         }
+    }
+
+    /** [count] words on [topic] for the day's vocabulary block, in the import format. */
+    suspend fun writeTopicWords(topic: String, count: Int, avoid: List<String>): AiOutcome<List<com.onikki.app.domain.vocab.ImportedWord>> = call { client ->
+        val message = "Topic: $topic\nNumber of words: $count\nAvoid: ${avoid.take(200).joinToString(", ").ifBlank { "-" }}"
+        when (val r = client.sendMessage(TOPIC_WORDS_SYSTEM, message, maxTokens = 4000)) {
+            is ClaudeResult.Error -> AiOutcome.Failed(r.message)
+            is ClaudeResult.Success -> com.onikki.app.domain.vocab.VocabImport.parse(r.text).takeIf { it.isNotEmpty() }?.let { AiOutcome.Ok(it) }
+                ?: AiOutcome.Failed("AI so'zlarni tuza olmadi, qayta urinib ko'ring")
+        }
+    }
+
+    /** Feedback on the day's writing: a mark, the mistakes, a corrected text (in Uzbek). */
+    suspend fun checkWriting(task: String, text: String): AiOutcome<String> = call { client ->
+        client.sendMessage(WRITING_CHECK_SYSTEM, "Topshiriq: ${task.ifBlank { "-" }}\n\nYozilgan matn:\n$text", maxTokens = 4000).toOutcome { it.trim() }
     }
 
     /** A story that uses [words] in their order (the chain method), with an Uzbek translation after "---". */
