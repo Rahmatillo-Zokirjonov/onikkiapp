@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,9 +55,12 @@ fun AssistantRoute(onBack: () -> Unit) {
     val itemCount = state.messages.size + (if (state.isThinking) 1 else 0)
     LaunchedEffect(itemCount) { if (itemCount > 0) listState.animateScrollToItem(itemCount) }
 
+    var aiSettings by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (aiSettings) com.onikki.app.ui.settings.AiModelSheet(onDismiss = { aiSettings = false })
     Column(modifier = Modifier.fillMaxSize().background(colors.background).imePadding()) {
         Box(modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp)) {
             SubScreenHeader(title = "AI yordamchi", onBack = onBack) {
+                Text(text = "⚙", fontSize = 19.sp, modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable { aiSettings = true }.padding(8.dp))
                 if (state.messages.isNotEmpty()) {
                     OnIkkiButton(text = "Tozalash", onClick = viewModel::clear, variant = OnIkkiButtonVariant.SECONDARY, contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp))
                 }

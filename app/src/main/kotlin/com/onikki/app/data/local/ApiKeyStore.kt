@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.map
 
 private val Context.settingsDataStore by preferencesDataStore(name = "onikki_settings")
 private val KEY_CLAUDE_API_KEY = stringPreferencesKey("claude_api_key")
+private val KEY_CLAUDE_MODEL = stringPreferencesKey("claude_model")
 
 /**
  * Stores the user's own Claude API key locally — there's no server or login
@@ -23,6 +24,15 @@ class ApiKeyStore(private val context: Context) {
 
     suspend fun setApiKey(key: String) {
         context.settingsDataStore.edit { prefs -> prefs[KEY_CLAUDE_API_KEY] = key }
+    }
+
+    /** The model every AI feature uses (Sozlamalar → AI modeli). */
+    val model: Flow<com.onikki.app.domain.ai.AiModel> = context.settingsDataStore.data.map { prefs ->
+        com.onikki.app.domain.ai.AiModel.of(prefs[KEY_CLAUDE_MODEL])
+    }
+
+    suspend fun setModel(model: com.onikki.app.domain.ai.AiModel) {
+        context.settingsDataStore.edit { prefs -> prefs[KEY_CLAUDE_MODEL] = model.id }
     }
 
     suspend fun clearApiKey() {

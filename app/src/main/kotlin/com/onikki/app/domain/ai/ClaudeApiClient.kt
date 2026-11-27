@@ -32,10 +32,11 @@ data class ChatTurn(val fromUser: Boolean, val text: String)
  * lightweight, standard Android HTTP client) plus `org.json` (built into
  * Android, no extra dependency) cover these non-streaming calls with far less weight.
  *
- * Claude Opus 5.5 always thinks (effort is the only control) and the thinking counts toward
- * `max_tokens`, so limits here are sized for thinking + reply, and replies are read by block type.
+ * The model is the user's pick ([AiModel]). Opus 5.5 always thinks (effort is the only control) and the
+ * thinking counts toward `max_tokens`, so limits here are sized for thinking + reply, and replies are
+ * read by block type.
  */
-class ClaudeApiClient(private val apiKey: String) {
+class ClaudeApiClient(private val apiKey: String, private val model: AiModel = AiModel.DEFAULT) {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -58,16 +59,18 @@ class ClaudeApiClient(private val apiKey: String) {
         jsonSchema: JSONObject? = null
     ): ClaudeResult = withContext(Dispatchers.IO) {
         try {
-            val outputConfig = JSONObject().put("effort", effort)
+            // Haiku 4.5 has no effort setting (it would be a 400), so it's only sent where it's accepted.
+            val outputConfig = JSONObject()
+            if (model.effort) outputConfig.put("effort", effort)
             if (jsonSchema != null) outputConfig.put("format", JSONObject().put("type", "json_schema").put("schema", jsonSchema))
             val messages = JSONArray()
             turns.forEach { turn -> messages.put(JSONObject().put("role", if (turn.fromUser) "user" else "assistant").put("content", turn.text)) }
             val requestJson = JSONObject()
-                .put("model", MODEL)
+                .put("model", model.id)
                 .put("max_tokens", maxTokens)
                 .put("system", systemPrompt)
-                .put("output_config", outputConfig)
                 .put("messages", messages)
+            if (outputConfig.length() > 0) requestJson.put("output_config", outputConfig)
 
             val request = Request.Builder()
                 .url(ENDPOINT)
@@ -117,7 +120,6 @@ class ClaudeApiClient(private val apiKey: String) {
     companion object {
         private const val ENDPOINT = "https://api.anthropic.com/v1/messages"
         private const val API_VERSION = "2023-06-01"
-        private const val MODEL = "claude-opus-5-5"
         const val DEFAULT_MAX_TOKENS = 4096
     }
 }

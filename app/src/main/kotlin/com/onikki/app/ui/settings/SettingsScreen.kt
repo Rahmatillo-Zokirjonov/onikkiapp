@@ -224,7 +224,7 @@ fun SettingsScreen(
             onAction = onOpenAccessibilitySettings
         )
 
-        SectionLabel("Kun yakuni AI tahlili")
+        SectionLabel("AI (Claude)")
         OnIkkiRowCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = "Claude API kaliti", color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, fontFamily = OnIkkiFontFamily)
@@ -251,6 +251,7 @@ fun SettingsScreen(
                 variant = OnIkkiButtonVariant.SECONDARY
             )
         }
+        AiModelCard()
     }
 
     if (state.isCityPickerOpen) {

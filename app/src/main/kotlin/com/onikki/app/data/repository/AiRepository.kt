@@ -163,6 +163,11 @@ class AiRepository(private val context: Context, private val db: AppDatabase) {
 
     suspend fun saveKey(key: String) = keyStore.setApiKey(key.trim())
 
+    /** A tiny request to check the key and the chosen model work; returns the model's reply. */
+    suspend fun testConnection(): AiOutcome<String> = call { client ->
+        client.sendMessage("Reply with one short friendly sentence in Uzbek.", "Salom! Ishlayapsanmi?", maxTokens = 1500).toOutcome { it.trim() }
+    }
+
     private fun hasInternet(): Boolean {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
@@ -173,7 +178,7 @@ class AiRepository(private val context: Context, private val db: AppDatabase) {
         val key = keyStore.apiKey.first()
         if (key.isNullOrBlank()) return AiOutcome.NoKey
         if (!hasInternet()) return AiOutcome.Offline
-        return block(ClaudeApiClient(key))
+        return block(ClaudeApiClient(key, keyStore.model.first()))
     }
 
     // ------------------------------------------------------------ features
