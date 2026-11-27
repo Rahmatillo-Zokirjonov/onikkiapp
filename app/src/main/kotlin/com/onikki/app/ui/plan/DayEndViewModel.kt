@@ -47,6 +47,8 @@ data class DayEndState(
     val date: LocalDate = LocalDate.now(),
     val items: List<PlanItem> = emptyList(),
     val marks: Map<String, Mark> = emptyMap(),
+    /** Real times (▶ ⏸ ■) of the day's items. */
+    val logs: Map<String, com.onikki.app.domain.plan.WorkLog> = emptyMap(),
     val percent: Int? = null,
     val englishPercent: Int? = null,
     val test: TestRun? = null,
@@ -79,7 +81,7 @@ class DayEndViewModel(application: Application) : AndroidViewModel(application) 
             if (start != null && WordChain.dayNumber(start, date) in learnPrefs.chainDone()) {
                 items.filter { it.kind == BlockKind.CHAIN && it.key !in marks }.forEach { marks = marks + (it.key to Mark.DONE) }
             }
-            _state.update { it.copy(date = date, items = items, marks = marks, test = null, score = store.result(date).test?.let { t -> t to emptyMap() }) }
+            _state.update { it.copy(date = date, items = items, marks = marks, logs = store.workLogs(date), test = null, score = store.result(date).test?.let { t -> t to emptyMap() }) }
             recount()
         }
     }
@@ -100,8 +102,9 @@ class DayEndViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun recount() {
         val s = _state.value
-        val percent = DayScore.percent(s.items, s.marks)
-        _state.update { it.copy(percent = percent, englishPercent = DayScore.englishPercent(s.items, s.marks)) }
+        val worked = DayScore.workedShares(s.logs, System.currentTimeMillis())
+        val percent = DayScore.percent(s.items, s.marks, worked)
+        _state.update { it.copy(percent = percent, englishPercent = DayScore.englishPercent(s.items, s.marks, worked)) }
         store.saveDone(s.date, percent)
         viewModelScope.launch { store.saveMarks(s.date, s.marks) }
         loadHistory()

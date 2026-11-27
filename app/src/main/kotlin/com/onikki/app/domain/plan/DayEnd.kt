@@ -22,17 +22,21 @@ object DayScore {
     fun markable(items: List<PlanItem>): List<PlanItem> = items.filter { !it.free && it.kind != BlockKind.SLEEP && it.minutes > 0 }
 
     /** Percent of the planned time done (marked blocks only); null while nothing is marked. */
-    fun percent(items: List<PlanItem>, marks: Map<String, Mark>): Int? {
-        val marked = markable(items).filter { it.key in marks }
+    fun percent(items: List<PlanItem>, marks: Map<String, Mark>, worked: Map<String, Double> = emptyMap()): Int? {
+        val marked = markable(items).filter { it.key in marks || it.key in worked }
         val total = marked.sumOf { it.minutes }
         if (total == 0L) return null
-        val got = marked.sumOf { it.minutes * marks.getValue(it.key).weight }
+        val got = marked.sumOf { it.minutes * (worked[it.key]?.coerceIn(0.0, 1.0) ?: marks.getValue(it.key).weight) }
         return Math.round(got * 100 / total).toInt()
     }
 
     /** The English share: the same, for English blocks only. */
-    fun englishPercent(items: List<PlanItem>, marks: Map<String, Mark>): Int? =
-        percent(items.filter { it.kind?.english == true }, marks)
+    fun englishPercent(items: List<PlanItem>, marks: Map<String, Mark>, worked: Map<String, Double> = emptyMap()): Int? =
+        percent(items.filter { it.kind?.english == true }, marks, worked)
+
+    /** Finished items with a real time: their share of the plan (for [percent]). */
+    fun workedShares(logs: Map<String, WorkLog>, now: Long): Map<String, Double> =
+        logs.values.filter { it.finished && it.plannedMin > 0 }.associate { it.key to it.minutes(now).toDouble() / it.plannedMin }
 
     fun encodeMarks(marks: Map<String, Mark>): String = marks.entries.joinToString("\n") { "${it.key}\t${it.value.name}" }
 

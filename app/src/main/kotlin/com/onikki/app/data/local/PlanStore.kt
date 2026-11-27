@@ -124,6 +124,16 @@ class PlanStore(context: Context) {
         File(dir, "plan_marks_$date.tsv").writeText(com.onikki.app.domain.plan.DayScore.encodeMarks(marks))
     }
 
+    /** ▶ ⏸ ■ — the real time spent on the day's items. */
+    suspend fun workLogs(date: LocalDate): Map<String, com.onikki.app.domain.plan.WorkLog> = withContext(Dispatchers.IO) {
+        val f = File(dir, "plan_work_$date.tsv")
+        if (f.exists()) com.onikki.app.domain.plan.WorkTimer.decode(f.readText()) else emptyMap()
+    }
+
+    suspend fun saveWorkLogs(date: LocalDate, logs: Map<String, com.onikki.app.domain.plan.WorkLog>) = withContext(Dispatchers.IO) {
+        File(dir, "plan_work_$date.tsv").writeText(com.onikki.app.domain.plan.WorkTimer.encode(logs))
+    }
+
     /** The day's two numbers: plan done % and English test %. */
     fun result(date: LocalDate): com.onikki.app.domain.plan.DayResult {
         val done = prefs.getInt("done_$date", -1).takeIf { it >= 0 }

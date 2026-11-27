@@ -94,7 +94,7 @@ fun DayEndRoute(date: LocalDate, onBack: () -> Unit) {
             }
         }
         if (s.items.isEmpty()) item { Text(text = "Bu kunga belgilanadigan blok yo'q", color = colors.text.muted(0.5f), fontSize = 14.sp, fontFamily = OnIkkiFontFamily) }
-        items(s.items, key = { it.key }) { item -> MarkRow(item, s.marks[item.key]) { viewModel.mark(item, it) } }
+        items(s.items, key = { it.key }) { item -> MarkRow(item, s.marks[item.key], workTag(s.logs[item.key], System.currentTimeMillis())) { viewModel.mark(item, it) } }
         item { WeekChart(s.history) }
         item {
             Row(
@@ -124,6 +124,11 @@ private fun SummaryCard(s: DayEndState) {
             BigNumber("Ingliz bloklari", s.englishPercent, Modifier.weight(1f))
             BigNumber("O'zlashtirish", s.score?.first, Modifier.weight(1f))
         }
+        val (planned, real) = com.onikki.app.domain.plan.WorkTimer.totals(s.logs.values, System.currentTimeMillis())
+        if (planned > 0 || real > 0) Text(
+            text = "⏱ Vaqt bilan qilingan ishlar: rejada ${duration(planned)} · haqiqatda ${duration(real)}" + if (planned > 0) " (${Math.round(real * 100.0 / planned)}%)" else "",
+            color = colors.text, fontSize = 13.sp, fontFamily = OnIkkiFontFamily
+        )
         if (s.unmarked > 0) Text(text = "${s.unmarked} ta blok hali belgilanmagan", color = colors.text.muted(0.5f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
     }
 }
@@ -175,7 +180,7 @@ private fun TestCard(s: DayEndState, viewModel: DayEndViewModel) {
 }
 
 @Composable
-private fun MarkRow(item: PlanItem, mark: Mark?, onMark: (Mark) -> Unit) {
+private fun MarkRow(item: PlanItem, mark: Mark?, worked: String?, onMark: (Mark) -> Unit) {
     val colors = LocalOnIkkiColors.current
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.surface).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -183,7 +188,7 @@ private fun MarkRow(item: PlanItem, mark: Mark?, onMark: (Mark) -> Unit) {
     ) {
         Box(modifier = Modifier.width(4.dp).height(30.dp).clip(RoundedCornerShape(2.dp)).background(itemColor(item)))
         Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
-            Text(text = span(item.start, item.end), color = colors.text.muted(0.5f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
+            Text(text = span(item.start, item.end) + (worked?.let { "  · $it" } ?: ""), color = colors.text.muted(0.5f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
             Text(text = "${itemIcon(item)} ${item.title}", color = colors.text, fontSize = 14.sp, fontFamily = OnIkkiFontFamily, maxLines = 2)
         }
         Mark.entries.forEach { m ->

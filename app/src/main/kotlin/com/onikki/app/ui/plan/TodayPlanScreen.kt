@@ -179,6 +179,9 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
             return@LazyColumn
         }
         if (onBack != null) item { DateRow(s, viewModel) }
+        com.onikki.app.domain.plan.WorkTimer.running(s.logs)?.let { run ->
+            s.items.firstOrNull { it.key == run.key }?.let { runItem -> item { RunningStrip(runItem, run, viewModel) { open = runItem.key } } }
+        }
         item { WeekPrepareCard(s, viewModel) }
         if (s.pending.isNotEmpty()) item { ConflictCard(s.pending, viewModel) }
         if (s.isToday) item { NowCard(s) { open = it.key } }

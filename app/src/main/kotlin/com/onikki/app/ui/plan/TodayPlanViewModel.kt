@@ -45,6 +45,8 @@ data class TodayPlanState(
     val habitItems: List<PlanItem> = emptyList(),
     /** Done / half / not done per item (shared with 🌙 Kun yakuni). */
     val marks: Map<String, com.onikki.app.domain.plan.Mark> = emptyMap(),
+    /** ▶ ⏸ ■ — the real time spent per item. */
+    val logs: Map<String, com.onikki.app.domain.plan.WorkLog> = emptyMap(),
     /** The day as it really goes (extra tasks, moves, skips applied). */
     val items: List<PlanItem> = emptyList(),
     val changes: DayChanges = DayChanges(),
@@ -103,7 +105,9 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             while (true) {
                 delay(30_000)
-                _state.update { it.copy(now = LocalTime.now()) }
+                // The notification's ⏸ / ■ change the log outside the screen.
+                val logs = if (_state.value.isToday) store.workLogs(_state.value.date) else _state.value.logs
+                _state.update { it.copy(now = LocalTime.now(), logs = logs) }
             }
         }
     }
@@ -129,7 +133,7 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             val changes = store.dayChanges(date)
-            _state.update { it.copy(words = store.dayWords(date), pack = store.pack(date), habitItems = habitItemsOn(date), marks = store.marks(date)) }
+            _state.update { it.copy(words = store.dayWords(date), pack = store.pack(date), habitItems = habitItemsOn(date), marks = store.marks(date), logs = store.workLogs(date)) }
             applyChanges(changes, save = false)
         }
     }
@@ -323,8 +327,59 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
         _state.update { it.copy(marks = marks) }
         viewModelScope.launch {
             store.saveMarks(s.date, marks)
-            store.saveDone(s.date, com.onikki.app.domain.plan.DayScore.percent(s.items.filter { it.habitId == null }, marks))
+            store.saveDone(s.date, com.onikki.app.domain.plan.DayScore.percent(s.items.filter { it.habitId == null }, marks, com.onikki.app.domain.plan.DayScore.workedShares(s.logs, System.currentTimeMillis())))
         }
+    }
+
+    // ------------------------------------------------------------ ▶ ⏸ ■ the real time
+
+    private fun saveLogs(logs: Map<String, com.onikki.app.domain.plan.WorkLog>, shown: String?) {
+        val date = _state.value.date
+        _state.update { it.copy(logs = logs) }
+        viewModelScope.launch {
+            store.saveWorkLogs(date, logs)
+            val now = System.currentTimeMillis()
+            val l = shown?.let { logs[it] }
+            if (l != null) com.onikki.app.receiver.WorkTimerNotifier.show(getApplication(), l, now)
+            else if (com.onikki.app.domain.plan.WorkTimer.running(logs) == null) com.onikki.app.receiver.WorkTimerNotifier.cancel(getApplication())
+        }
+    }
+
+    /** ▶ Boshlash / Davom: counts this item's time (another running one is paused). */
+    fun startWork(item: PlanItem) {
+        val logs = com.onikki.app.domain.plan.WorkTimer.start(_state.value.logs, item.key, item.title, item.minutes, System.currentTimeMillis())
+        saveLogs(logs, item.key)
+    }
+
+    fun pauseWork(item: PlanItem) {
+        val l = _state.value.logs[item.key] ?: return
+        saveLogs(_state.value.logs + (item.key to com.onikki.app.domain.plan.WorkTimer.pause(l, System.currentTimeMillis())), item.key)
+    }
+
+    /** ■ Tugatish: the real time is kept and the item is marked by it (≥ 90% = done, less = half). */
+    fun finishWork(item: PlanItem) {
+        val now = System.currentTimeMillis()
+        val l = _state.value.logs[item.key] ?: return
+        val f = com.onikki.app.domain.plan.WorkTimer.finish(l, now)
+        saveLogs(_state.value.logs + (item.key to f), item.key)
+        // Finished early: the rest of its time becomes free, as with "✓ Hozir tugatdim".
+        val t = LocalTime.now().withSecond(0).withNano(0)
+        if (_state.value.isToday && item.isNow(t)) applyChanges(DayAdjust.finishAt(_state.value.changes, item, t))
+        mark(item, com.onikki.app.domain.plan.WorkTimer.markFor(f, now))
+    }
+
+    /** "✏️ Qancha qildim": the real minutes typed by hand. */
+    fun setWorkMinutes(item: PlanItem, minutes: Long) {
+        val now = System.currentTimeMillis()
+        val l = _state.value.logs[item.key] ?: com.onikki.app.domain.plan.WorkLog(item.key, item.title, plannedMin = item.minutes)
+        val f = com.onikki.app.domain.plan.WorkTimer.setMinutes(l.copy(plannedMin = item.minutes), minutes)
+        saveLogs(_state.value.logs + (item.key to f), null)
+        mark(item, com.onikki.app.domain.plan.WorkTimer.markFor(f, now))
+    }
+
+    /** Forget the real time of an item. */
+    fun resetWork(item: PlanItem) {
+        saveLogs(_state.value.logs - item.key, null)
     }
 
     /** "✓ Hozir tugatdim": the item ends now (its unused time becomes free) and counts as done. */

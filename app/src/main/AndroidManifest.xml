@@ -122,6 +122,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".receiver.WorkTimerReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".receiver.SmsReceiver"
             android:exported="true"
             android:permission="android.permission.BROADCAST_SMS">

@@ -112,6 +112,8 @@ internal fun ItemRow(item: PlanItem, s: TodayPlanState, open: Boolean, onToggle:
     val past = s.isToday && !item.end.isAfter(s.now)
     val now = s.isToday && item.isNow(s.now)
     val level = s.levels[item.key] ?: NotifyLevel.OFF
+    val log = s.logs[item.key]
+    val tickNow = rememberNow(log?.running == true)
     Column(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
             .background(if (now) tint.copy(alpha = 0.14f) else colors.surface)
@@ -127,7 +129,7 @@ internal fun ItemRow(item: PlanItem, s: TodayPlanState, open: Boolean, onToggle:
                         item.source == ItemSource.EXTRA -> "  · kutilmagan ish"
                         item.habitId != null -> if (item.done) "  · odat ✓" else "  · odat"
                         else -> ""
-                    } + if (item.conflict) "  · ⚠ to'qnashuv" else "",
+                    } + (if (item.conflict) "  · ⚠ to'qnashuv" else "") + (workTag(log, tickNow)?.let { "  · $it" } ?: ""),
                     color = if (item.conflict) colors.warmAccent else if (now) tint else colors.text.muted(if (past) 0.35f else 0.55f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -168,7 +170,8 @@ private fun ItemDetails(item: PlanItem, s: TodayPlanState, level: NotifyLevel, v
             if (!item.done) OnIkkiButton(text = "✓ Bajardim", onClick = { viewModel.markHabitDone(item) }, modifier = Modifier.fillMaxWidth())
             return@Column
         }
-        Text(text = "⏱ ${duration(item.minutes)}", color = colors.text.muted(0.5f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
+        if (!item.free) WorkTimerPanel(item, s.logs[item.key], s.isToday, viewModel)
+        else Text(text = "⏱ ${duration(item.minutes)}", color = colors.text.muted(0.5f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
         if (!item.free) {
             val mark = s.marks[item.key]
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
