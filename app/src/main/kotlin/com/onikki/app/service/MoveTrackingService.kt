@@ -15,6 +15,8 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.hardware.TriggerEvent
+import android.hardware.TriggerEventListener
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -37,7 +39,8 @@ import java.time.LocalTime
 /**
  * Records where the user goes and how much they walk, all day, as cheaply as possible:
  * - still: one coarse fix (Wi-Fi / cell) every few minutes plus whatever other apps already got (passive);
- * - walking (the step counter moves) or driving (speed): precise fixes every ~15 s;
+ * - walking (the step counter moves) or driving (speed, distance, the significant-motion sensor):
+ *   precise fixes every ~5 s / 10 m, so the drawn route follows the streets;
  * - steps come batched from the hardware counter (the CPU sleeps in between).
  * A quiet notification is required by Android for location in the background.
  */
@@ -67,6 +70,7 @@ class MoveTrackingService : Service(), SensorEventListener {
         if (store.lastActive() == 0L) store.setLastActive(System.currentTimeMillis())
         startCoarse()
         startSteps()
+        armMotion()
         handler.postDelayed(tick, TICK_MS)
         store.prune()
     }
@@ -78,6 +82,7 @@ class MoveTrackingService : Service(), SensorEventListener {
         runCatching { locationManager?.removeUpdates(coarse) }
         runCatching { locationManager?.removeUpdates(fine) }
         runCatching { getSystemService(SensorManager::class.java)?.unregisterListener(this) }
+        runCatching { motionSensor?.let { getSystemService(SensorManager::class.java)?.cancelTriggerSensor(motion, it) } }
         super.onDestroy()
     }
 
@@ -112,7 +117,33 @@ class MoveTrackingService : Service(), SensorEventListener {
         if (last != null && p.t - last.t < 60_000 && MovementAnalysis.meters(last.lat, last.lon, p.lat, p.lon) < 15) return
         lastPoint = p
         runCatching { store.append(p) }
-        if ((p.speed ?: 0f) > 2.5f) { lastMovement = System.currentTimeMillis(); setPrecise(true) }
+        val now = System.currentTimeMillis()
+        // Moving: by the reported speed, or (no speed in a bus / from Wi-Fi fixes) by the distance from the last fix.
+        val moved = last != null && MovementAnalysis.meters(last.lat, last.lon, p.lat, p.lon) > maxOf(30.0, (p.acc + last.acc).toDouble())
+        if ((p.speed ?: 0f) > 1.5f || moved) {
+            lastMovement = now
+            setPrecise(true)
+        }
+    }
+
+    // ------------------------------------------------------------ the start of a trip
+
+    private var motionSensor: Sensor? = null
+
+    /** The significant-motion sensor wakes us the moment a walk or a ride starts (almost no battery; one-shot, re-armed). */
+    private val motion = object : TriggerEventListener() {
+        override fun onTrigger(event: TriggerEvent?) {
+            lastMovement = System.currentTimeMillis()
+            setPrecise(true)
+            armMotion()
+        }
+    }
+
+    private fun armMotion() {
+        val sm = getSystemService(SensorManager::class.java) ?: return
+        val sensor = motionSensor ?: sm.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION) ?: return
+        motionSensor = sensor
+        runCatching { sm.requestTriggerSensor(motion, sensor) }
     }
 
     // ------------------------------------------------------------ steps
@@ -124,8 +155,8 @@ class MoveTrackingService : Service(), SensorEventListener {
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) return
         val sm = getSystemService(SensorManager::class.java) ?: return
         val counter = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return
-        // Batched: the sensor hub keeps counting while the phone sleeps and reports once a minute.
-        sm.registerListener(this, counter, SensorManager.SENSOR_DELAY_NORMAL, 60_000_000)
+        // Batched: the sensor hub keeps counting while the phone sleeps and reports every ~20 s.
+        sm.registerListener(this, counter, SensorManager.SENSOR_DELAY_NORMAL, 20_000_000)
     }
 
     override fun onSensorChanged(event: SensorEvent) {
@@ -138,7 +169,7 @@ class MoveTrackingService : Service(), SensorEventListener {
         val now = System.currentTimeMillis()
         runCatching { store.append(StepSample(now, delta)) }
         stepsToday += delta
-        if (delta >= 10) {
+        if (delta >= 8) {
             lastMovement = now
             store.setLastActive(now)
             setPrecise(true)
@@ -204,7 +235,7 @@ class MoveTrackingService : Service(), SensorEventListener {
         private const val NOTIFICATION_ID = 4401
         private const val SIT_ID = 4402
         private const val COARSE_MS = 5 * 60_000L
-        private const val FINE_MS = 15_000L
+        private const val FINE_MS = 5_000L
         private const val STILL_MS = 5 * 60_000L
         private const val TICK_MS = 5 * 60_000L
 

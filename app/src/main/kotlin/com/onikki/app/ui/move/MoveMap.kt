@@ -64,9 +64,16 @@ internal fun mapJson(day: MoveDay, track: List<com.onikki.app.domain.move.TrackP
     fun coords(list: List<com.onikki.app.domain.move.TrackPoint>) = JSONArray().apply { list.forEach { put(JSONArray().put(it.lon).put(it.lat)) } }
     val o = JSONObject()
     o.put("track", coords(track))
+    // A move is cut where nothing was recorded for a while (the phone stopped us): that part is drawn dashed.
+    val gaps = JSONArray()
     o.put("moves", JSONArray().apply {
-        day.moves.forEach { m -> put(JSONObject().put("mode", m.mode.name).put("path", coords(m.path))) }
+        day.moves.forEachIndexed { i, m ->
+            val (parts, holes) = splitGaps(m.path)
+            parts.forEach { part -> put(JSONObject().put("mode", m.mode.name).put("idx", i).put("path", coords(part))) }
+            holes.forEach { (a, b) -> gaps.put(JSONArray().put(JSONArray().put(a.lon).put(a.lat)).put(JSONArray().put(b.lon).put(b.lat))) }
+        }
     })
+    o.put("gaps", gaps)
     o.put("stays", JSONArray().apply {
         day.stays.forEach { s ->
             val p = Places.at(s.lat, s.lon, places)
@@ -81,10 +88,28 @@ internal fun mapJson(day: MoveDay, track: List<com.onikki.app.domain.move.TrackP
     return o.toString()
 }
 
+/** Pieces of a path recorded without long breaks, and the breaks (from, to) — over 3 min and 300 m apart. */
+internal fun splitGaps(path: List<com.onikki.app.domain.move.TrackPoint>): Pair<List<List<com.onikki.app.domain.move.TrackPoint>>, List<Pair<com.onikki.app.domain.move.TrackPoint, com.onikki.app.domain.move.TrackPoint>>> {
+    val parts = ArrayList<List<com.onikki.app.domain.move.TrackPoint>>()
+    val holes = ArrayList<Pair<com.onikki.app.domain.move.TrackPoint, com.onikki.app.domain.move.TrackPoint>>()
+    var cur = ArrayList<com.onikki.app.domain.move.TrackPoint>()
+    path.forEach { p ->
+        val last = cur.lastOrNull()
+        if (last != null && p.t - last.t > 3 * 60_000 && com.onikki.app.domain.move.MovementAnalysis.meters(last.lat, last.lon, p.lat, p.lon) > 300) {
+            holes += last to p
+            if (cur.size > 1) parts += cur
+            cur = ArrayList()
+        }
+        cur += p
+    }
+    if (cur.size > 1) parts += cur
+    return parts to holes
+}
+
 /** The OpenFreeMap map (same "liberty" style as the CRM) drawn in a WebView; a tap on a place opens [onStay]. */
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
-fun MoveMap(json: String, onStay: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun MoveMap(json: String, focus: Int?, onStay: (Int) -> Unit, modifier: Modifier = Modifier) {
     val tap by rememberUpdatedState(onStay)
     var loaded by remember { mutableStateOf(false) }
     var view by remember { mutableStateOf<WebView?>(null) }
@@ -126,6 +151,9 @@ fun MoveMap(json: String, onStay: (Int) -> Unit, modifier: Modifier = Modifier) 
     )
     LaunchedEffect(json, loaded) {
         if (loaded) view?.evaluateJavascript("show($json)", null)
+    }
+    LaunchedEffect(focus, json, loaded) {
+        if (loaded) view?.evaluateJavascript("focus(${focus ?: -1})", null)
     }
     DisposableEffect(Unit) { onDispose { view?.destroy() } }
 }

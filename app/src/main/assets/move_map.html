@@ -34,7 +34,25 @@
     map.on('error', function () { if (!ready) msg.textContent = "Xarita yuklanmadi — internetni tekshiring"; });
   }
 
-  function show(data) { pending = data; if (ready) draw(data); }
+  var focused = -1;
+  function show(data) { pending = data; focused = -1; if (ready) draw(data); }
+
+  // One trip in close-up (the street names show), the others faded; -1 = the whole day.
+  function focus(i) {
+    focused = i;
+    if (!ready || !pending) return;
+    var op = i < 0 ? 1 : ['case', ['==', ['get', 'idx'], i], 1, 0.2];
+    map.setPaintProperty('moves', 'line-opacity', op);
+    map.setPaintProperty('moves-casing', 'line-opacity', op);
+    map.setPaintProperty('moves', 'line-width', i < 0 ? 4 : ['case', ['==', ['get', 'idx'], i], 6, 3]);
+    var pts = [];
+    pending.moves.forEach(function (m) { if (i < 0 || m.idx === i) pts = pts.concat(m.path); });
+    pending.stays.forEach(function (s) { if (i < 0) pts.push([s.lon, s.lat]); });
+    if (pts.length === 0) return;
+    var b = new maplibregl.LngLatBounds(pts[0], pts[0]);
+    pts.forEach(function (c) { b.extend(c); });
+    map.fitBounds(b, { padding: 50, maxZoom: 17, duration: 600 });
+  }
 
   function source(id, geo) {
     if (map.getSource(id)) map.getSource(id).setData(geo); else map.addSource(id, { type: 'geojson', data: geo });
@@ -42,12 +60,16 @@
 
   function draw(d) {
     markers.forEach(function (m) { m.remove(); }); markers = [];
-    source('track', { type: 'Feature', geometry: { type: 'LineString', coordinates: d.track.length > 1 ? d.track : [] } });
+    source('track', { type: 'Feature', geometry: { type: 'LineString', coordinates: [] } });
     source('moves', { type: 'FeatureCollection', features: d.moves.map(function (m) {
-      return { type: 'Feature', properties: { color: COLORS[m.mode] || '#555' }, geometry: { type: 'LineString', coordinates: m.path } };
+      return { type: 'Feature', properties: { color: COLORS[m.mode] || '#555', idx: m.idx }, geometry: { type: 'LineString', coordinates: m.path } };
+    }) });
+    source('gaps', { type: 'FeatureCollection', features: (d.gaps || []).map(function (g) {
+      return { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: g } };
     }) });
     if (!map.getLayer('track')) {
       map.addLayer({ id: 'track', type: 'line', source: 'track', paint: { 'line-color': '#7f8c8d', 'line-width': 2, 'line-opacity': 0.5, 'line-dasharray': [2, 2] } });
+      map.addLayer({ id: 'gaps', type: 'line', source: 'gaps', paint: { 'line-color': '#95a5a6', 'line-width': 3, 'line-dasharray': [1.5, 1.5] } });
       map.addLayer({ id: 'moves-casing', type: 'line', source: 'moves', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 7 } });
       map.addLayer({ id: 'moves', type: 'line', source: 'moves', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 4 } });
     }
@@ -66,6 +88,7 @@
     var b = new maplibregl.LngLatBounds(all[0], all[0]);
     all.forEach(function (c) { b.extend(c); });
     map.fitBounds(b, { padding: 40, maxZoom: 16, duration: 0 });
+    if (focused >= 0) focus(focused);
   }
 
   init();

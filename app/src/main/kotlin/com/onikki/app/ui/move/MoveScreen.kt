@@ -63,6 +63,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 internal fun hmText(t: Long): String = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).toLocalTime().let { "%02d:%02d".format(it.hour, it.minute) }
 
@@ -86,6 +87,9 @@ fun MoveRoute() {
     var track by remember { mutableStateOf<List<TrackPoint>>(emptyList()) }
     var week by remember { mutableStateOf<List<WeekDay>>(emptyList()) }
     var naming by remember { mutableStateOf<PlaceTotal?>(null) }
+    var focus by remember(date) { mutableStateOf<Int?>(null) }
+    val scroll = rememberScrollState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var day by remember { mutableStateOf<MoveDay?>(null) }
     var checks by remember { mutableStateOf<List<BlockCheck>>(emptyList()) }
     fun granted(p: String) = ContextCompat.checkSelfPermission(context, p) == PackageManager.PERMISSION_GRANTED
@@ -99,6 +103,9 @@ fun MoveRoute() {
         MoveTrackingService.ensureStarted(context)
     }
     val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { perms++ }
+    val unrestricted = remember(perms, refresh) {
+        context.getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) ?: true
+    }
 
     LaunchedEffect(refresh, date) {
         val (pts, steps) = store.day(date)
@@ -127,10 +134,9 @@ fun MoveRoute() {
     LaunchedEffect(Unit) { while (true) { delay(60_000); refresh++ } }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(colors.background).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxSize().background(colors.background).verticalScroll(scroll).padding(horizontal = 18.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(text = "📍 Harakat", color = colors.text, style = OnIkkiType.screenTitle)
 
         if (!hasLocation || !hasSteps || !hasBackground) MoveCard {
             Text(text = "RUXSATLAR", color = colors.warmAccent, style = OnIkkiType.kicker)
@@ -162,25 +168,46 @@ fun MoveRoute() {
             )
         }
 
+        if (hasLocation && enabled && !unrestricted) MoveCard {
+            Text(text = "🔋 FONDA TO'XTATILMASIN", color = colors.warmAccent, style = OnIkkiType.kicker)
+            Text(
+                text = "Telefon batareya tejash uchun ilovani fonda to'xtatsa, yo'l uziladi va xaritada to'g'ri chiziq chiqadi. \"On ikki\" ni cheklovsiz (\"Optimallashtirilmagan\") qilib qo'ying.",
+                color = colors.text.muted(0.65f), fontSize = 13.sp, fontFamily = OnIkkiFontFamily
+            )
+            OnIkkiButton(
+                text = "Batareya sozlamasini ochish",
+                onClick = {
+                    runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                    perms++
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
         DayPicker(date, onChange = { date = it })
         MoveMap(
-            json = day?.let { mapJson(it, track, places) } ?: "{\"track\":[],\"moves\":[],\"stays\":[]}",
+            json = day?.let { mapJson(it, track, places) } ?: "{\"track\":[],\"moves\":[],\"stays\":[],\"gaps\":[]}",
+            focus = focus,
             onStay = { i -> day?.stays?.getOrNull(i)?.let { st -> naming = Places.totals(listOf(st), places).firstOrNull() } },
             modifier = Modifier.fillMaxWidth().height(340.dp).clip(RoundedCornerShape(18.dp))
         )
+        if (focus != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = "🔍 ${focus!! + 1}-yo'l ko'rsatilmoqda", color = colors.accent, fontSize = 13.sp, fontFamily = OnIkkiFontFamily, modifier = Modifier.weight(1f))
+            Text(text = "Butun kun ✕", color = colors.text.muted(0.7f), fontSize = 13.sp, fontFamily = OnIkkiFontFamily, modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { focus = null }.padding(horizontal = 10.dp, vertical = 4.dp))
+        }
         MapLegend()
         day?.let { d -> Stats(d, isToday = date == LocalDate.now()) }
 
         if (checks.isNotEmpty()) PlanChecks(checks)
         day?.let { d -> PlacesCard(Places.totals(d.stays, places), onName = { naming = it }) }
-        day?.let { d -> Timeline(d, places) }
+        day?.let { d -> Timeline(d, places, focus, onMove = { i -> focus = i; scope.launch { scroll.animateScrollTo(0) } }) }
         if (week.isNotEmpty()) WeekCard(week, date, onPick = { date = it })
         MoveCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(text = "Kunlik kuzatish", color = colors.text, fontSize = 15.sp, fontFamily = OnIkkiFontFamily)
                     Text(
-                        text = if (enabled) "Yoqilgan · o'zi ishlaydi. Turganda kam, yurganda aniqroq yozadi — batareyani tejaydi" else "O'chiq",
+                        text = if (enabled) "Yoqilgan · o'zi ishlaydi. Turganda kam, harakatda har 5 soniyada yozadi — yo'l ko'chalar bo'ylab chiziladi" else "O'chiq",
                         color = colors.text.muted(0.55f),
                         fontSize = 12.sp,
                         fontFamily = OnIkkiFontFamily
@@ -253,7 +280,7 @@ private fun DayPicker(date: LocalDate, onChange: (LocalDate) -> Unit) {
 private fun MapLegend() {
     val colors = LocalOnIkkiColors.current
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        listOf("🟢 piyoda", "🟠 tez", "🔵 transport", "🏷 joy · vaqt").forEach {
+        listOf("🟢 piyoda", "🟠 tez", "🔵 transport", "┄ yozilmagan").forEach {
             Text(text = it, color = colors.text.muted(0.6f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
         }
     }
@@ -296,20 +323,34 @@ private fun Tile(label: String, value: String, modifier: Modifier) {
     }
 }
 
-/** Places and trips of the day in time order. */
+private class TimelineRow(val start: Long, val end: Long, val text: String, val move: Int?)
+
+/** Places and trips of the day in time order; a trip opens on the map. */
 @Composable
-private fun Timeline(d: MoveDay, places: List<Place>) {
+private fun Timeline(d: MoveDay, places: List<Place>, focus: Int?, onMove: (Int) -> Unit) {
     val colors = LocalOnIkkiColors.current
-    val rows = (d.stays.map { s -> Triple(s.start, s.end, "📍 ${Places.at(s.lat, s.lon, places)?.name ?: "Bir joyda"} · ${durText(s.minutes)}" + (if (s.steps > 0) " · ${s.steps} qadam" else "")) } +
-        d.moves.map { m -> Triple(m.start, m.end, "${m.mode.icon} ${m.mode.label} · ${"%.1f".format(m.meters / 1000)} km · ${"%.0f".format(m.avgKmh)} km/s" + (if (m.steps > 0) " · ${m.steps} qadam" else "")) })
-        .sortedBy { it.first }
+    val rows = (d.stays.map { s -> TimelineRow(s.start, s.end, "📍 ${Places.at(s.lat, s.lon, places)?.name ?: "Bir joyda"} · ${durText(s.minutes)}" + (if (s.steps > 0) " · ${s.steps} qadam" else ""), null) } +
+        d.moves.mapIndexed { i, m ->
+            val from = d.stays.lastOrNull { it.end <= m.start + 60_000 }?.let { Places.at(it.lat, it.lon, places)?.name }
+            val to = d.stays.firstOrNull { it.start >= m.end - 60_000 }?.let { Places.at(it.lat, it.lon, places)?.name }
+            val route = if (from != null || to != null) " · ${from ?: "?"} → ${to ?: "?"}" else ""
+            TimelineRow(m.start, m.end, "${i + 1}. ${m.mode.icon} ${m.mode.label}$route · ${"%.1f".format(m.meters / 1000)} km · ${"%.0f".format(m.avgKmh)} km/s" + (if (m.steps > 0) " · ${m.steps} qadam" else "") + "  🗺", i)
+        })
+        .sortedBy { it.start }
     MoveCard {
         Text(text = "KUN VAQT CHIZIG'I", color = colors.text.muted(0.55f), style = OnIkkiType.kicker)
+        if (d.moves.isNotEmpty()) Text(text = "Yo'lni bossangiz — xaritada qaysi ko'chalardan o'tganingiz yaqindan ko'rinadi", color = colors.text.muted(0.45f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
         if (rows.isEmpty()) Text(text = "Hali yetarli ma'lumot yo'q — kuzatish yoqilgach, bir necha soatda chiqadi.", color = colors.text.muted(0.5f), fontSize = 13.sp, fontFamily = OnIkkiFontFamily)
-        rows.forEach { (start, end, text) ->
-            Row {
-                Text(text = "${hmText(start)}–${hmText(end)}", color = colors.text.muted(0.55f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily, modifier = Modifier.width(92.dp))
-                Text(text = text, color = colors.text, fontSize = 13.sp, fontFamily = OnIkkiFontFamily)
+        rows.forEach { r ->
+            val selected = r.move != null && r.move == focus
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) colors.accent.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent)
+                    .then(if (r.move != null) Modifier.clickable { onMove(r.move) } else Modifier)
+                    .padding(vertical = 4.dp, horizontal = 4.dp)
+            ) {
+                Text(text = "${hmText(r.start)}–${hmText(r.end)}", color = colors.text.muted(0.55f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily, modifier = Modifier.width(92.dp))
+                Text(text = r.text, color = if (r.move != null) colors.text else colors.text.muted(0.8f), fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, fontFamily = OnIkkiFontFamily)
             }
         }
     }

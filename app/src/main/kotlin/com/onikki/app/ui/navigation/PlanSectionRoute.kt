@@ -41,10 +41,10 @@ import com.onikki.app.ui.theme.OnIkkiShapes
 private enum class PlanSubTab(val label: String, val icon: String) {
     // The day plan (Excel or own) — what "Reja" means to the user; tasks have their own tab.
     DAILY_PLAN("Kun", "📋"),
-    TASKS("Vazifalar", "✅"),
-    GOALS("Maqsadlar", "🎯"),
+    TASKS("Vazifa", "✅"),
+    GOALS("Maqsad", "🎯"),
     TIMETABLE("Jadval", "🗓"),
-    HABITS("Odatlar", "🔁"),
+    HABITS("Odat", "🔁"),
     MOVE("Harakat", "📍")
 }
 
@@ -73,34 +73,39 @@ fun PlanSectionRoute(onOpenChain: () -> Unit = {}) {
     }
 }
 
+/** Six sections side by side, each an equal share of the width (icon over a short name) — nothing cut off or scrolled. */
 @Composable
 private fun PlanSubTabSwitcher(selected: PlanSubTab, onSelect: (PlanSubTab) -> Unit) {
     val colors = LocalOnIkkiColors.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(androidx.compose.foundation.rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
-    ) {
-        PlanSubTab.entries.forEach { tab ->
-            val isSelected = tab == selected
-            Box(
-                modifier = Modifier
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                    .background(if (isSelected) colors.accent.copy(alpha = 0.16f) else colors.surface)
-                    .border(BorderStroke(1.dp, if (isSelected) colors.accent else colors.divider), androidx.compose.foundation.shape.RoundedCornerShape(50))
-                    .clickable { onSelect(tab) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "${tab.icon} ${tab.label}",
-                    color = if (isSelected) colors.accent else colors.text,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    fontFamily = OnIkkiFontFamily
-                )
+    Column(modifier = Modifier.fillMaxWidth().background(colors.background)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                .background(colors.surface)
+                .padding(4.dp)
+        ) {
+            PlanSubTab.entries.forEach { tab ->
+                val isSelected = tab == selected
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                        .background(if (isSelected) colors.accent.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable { onSelect(tab) }
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(text = tab.icon, fontSize = 18.sp, maxLines = 1)
+                    Text(
+                        text = tab.label,
+                        color = if (isSelected) colors.accent else colors.text.copy(alpha = 0.65f),
+                        fontSize = 11.sp,
+                        fontWeight = if (isSelected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
+                        maxLines = 1,
+                        softWrap = false,
+                        fontFamily = OnIkkiFontFamily
+                    )
+                }
             }
         }
     }

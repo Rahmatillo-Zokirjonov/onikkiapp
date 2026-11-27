@@ -148,6 +148,7 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
     val pick = { picker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream", "*/*")) }
     var open by rememberSaveable(s.date) { mutableStateOf<String?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
+    var settings by rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(colors.background),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 32.dp),
@@ -156,13 +157,11 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
         item {
             // Opened from Bosh sahifa it has a back arrow; as the Reja tab's first screen it doesn't.
             val importButton: @Composable () -> Unit = {
-                if (s.plan != null) PlanMenu(onWeek = onWeek, onRepeat = viewModel::repeatLastWeek, onImport = pick, onPrepare = viewModel::prepareWeek)
+                if (s.plan != null) PlanMenu(onWeek = onWeek, onRepeat = viewModel::repeatLastWeek, onImport = pick, onPrepare = viewModel::prepareWeek, onSettings = { settings = true })
             }
+            // As the Reja tab's first screen the date row is the header (the tab bar already says "Kun").
             if (onBack != null) SubScreenHeader(title = "📋 Bugun", onBack = onBack, action = importButton)
-            else Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = "Kun tartibi", color = colors.text, style = OnIkkiType.screenTitle, modifier = Modifier.weight(1f))
-                importButton()
-            }
+            else if (s.loaded && s.plan != null) DateRow(s, viewModel, menu = importButton)
         }
         s.message?.let { m ->
             item {
@@ -179,13 +178,13 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
             item { ImportCard(s.importing, pick, onOwn = { viewModel.startOwnPlan(); onWeek() }) }
             return@LazyColumn
         }
-        item { DateRow(s, viewModel) }
+        if (onBack != null) item { DateRow(s, viewModel) }
         item { WeekPrepareCard(s, viewModel) }
         if (s.pending.isNotEmpty()) item { ConflictCard(s.pending, viewModel) }
         if (s.isToday) item { NowCard(s) { open = it.key } }
         s.english?.let { e -> item { EnglishCard(e) } }
         item {
-            OnIkkiButton(text = "＋ Ish qo'shish (bugun yoki har hafta)", onClick = { adding = true }, variant = OnIkkiButtonVariant.SECONDARY, modifier = Modifier.fillMaxWidth())
+            OnIkkiButton(text = "＋ Ish qo'shish", onClick = { adding = true }, variant = OnIkkiButtonVariant.SECONDARY, modifier = Modifier.fillMaxWidth())
         }
         if (s.items.isEmpty() && s.plan != null) {
             item { Text(text = "Bu kunga reja yo'q", color = colors.text.muted(0.5f), fontSize = 14.sp, fontFamily = OnIkkiFontFamily) }
@@ -209,8 +208,11 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
             )
         }
-        item { BlockNotifyRow(s.blockNotify, viewModel::setBlockNotify) }
-        item { MorningRow(s.morning, viewModel::setMorning) }
+    }
+    if (settings) com.onikki.app.ui.components.OnIkkiSheet(title = "🔔 Reja bildirishnomalari", onDismiss = { settings = false }) {
+        BlockNotifyRow(s.blockNotify, viewModel::setBlockNotify)
+        MorningRow(s.morning, viewModel::setMorning)
+        androidx.compose.foundation.layout.Spacer(Modifier.heightIn(min = 16.dp))
     }
     if (adding) ExtraSheet(s, onDismiss = { adding = false }, onSave = { title, start, end, level, weekly ->
         (if (weekly) viewModel.addWeeklyBlock(title, start, end, "Shaxsiy") else viewModel.addExtra(title, start, end, level))
@@ -220,7 +222,7 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
 
 /** The plan's tools in one place: week editor, repeat last week, Excel, prepare the week. */
 @Composable
-private fun PlanMenu(onWeek: () -> Unit, onRepeat: () -> Unit, onImport: () -> Unit, onPrepare: () -> Unit) {
+private fun PlanMenu(onWeek: () -> Unit, onRepeat: () -> Unit, onImport: () -> Unit, onPrepare: () -> Unit, onSettings: () -> Unit) {
     var open by androidx.compose.runtime.remember { mutableStateOf(false) }
     val colors = LocalOnIkkiColors.current
     Box {
@@ -230,6 +232,7 @@ private fun PlanMenu(onWeek: () -> Unit, onRepeat: () -> Unit, onImport: () -> U
             androidx.compose.material3.DropdownMenuItem(text = { Text("↻ O'tgan haftani takrorlash") }, onClick = { open = false; onRepeat() })
             androidx.compose.material3.DropdownMenuItem(text = { Text("✨ Haftani tayyorlash (AI)") }, onClick = { open = false; onPrepare() })
             androidx.compose.material3.DropdownMenuItem(text = { Text("📥 Excel'dan qayta yuklash") }, onClick = { open = false; onImport() })
+            androidx.compose.material3.DropdownMenuItem(text = { Text("🔔 Bildirishnomalar") }, onClick = { open = false; onSettings() })
         }
     }
 }
@@ -254,7 +257,7 @@ private fun ImportCard(importing: Boolean, onPick: () -> Unit, onOwn: () -> Unit
 }
 
 @Composable
-private fun DateRow(s: TodayPlanState, viewModel: TodayPlanViewModel) {
+private fun DateRow(s: TodayPlanState, viewModel: TodayPlanViewModel, menu: (@Composable () -> Unit)? = null) {
     val colors = LocalOnIkkiColors.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(text = "‹", color = colors.accent, fontSize = 26.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftDay(-1) }.padding(horizontal = 12.dp))
@@ -278,6 +281,7 @@ private fun DateRow(s: TodayPlanState, viewModel: TodayPlanViewModel) {
             )
         }
         Text(text = "›", color = colors.accent, fontSize = 26.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftDay(1) }.padding(horizontal = 12.dp))
+        menu?.invoke()
     }
 }
 
