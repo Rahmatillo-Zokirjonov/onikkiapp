@@ -44,7 +44,8 @@ private enum class PlanSubTab(val label: String, val icon: String) {
     TASKS("Vazifalar", "✅"),
     GOALS("Maqsadlar", "🎯"),
     TIMETABLE("Jadval", "🗓"),
-    HABITS("Odatlar", "🔁")
+    HABITS("Odatlar", "🔁"),
+    MOVE("Harakat", "📍")
 }
 
 @Composable
@@ -66,6 +67,7 @@ fun PlanSectionRoute(onOpenChain: () -> Unit = {}) {
                 PlanSubTab.GOALS -> GoalsRoute()
                 PlanSubTab.TIMETABLE -> TimetableRoute()
                 PlanSubTab.HABITS -> HabitsRoute()
+                PlanSubTab.MOVE -> com.onikki.app.ui.move.MoveRoute()
             }
         }
     }

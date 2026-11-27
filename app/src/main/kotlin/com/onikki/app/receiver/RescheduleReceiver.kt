@@ -19,6 +19,8 @@ class RescheduleReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 ReminderScheduler(context).resync()
+                // After a reboot the movement recording starts again by itself.
+                com.onikki.app.service.MoveTrackingService.ensureStarted(context)
             } finally {
                 pending.finish()
             }

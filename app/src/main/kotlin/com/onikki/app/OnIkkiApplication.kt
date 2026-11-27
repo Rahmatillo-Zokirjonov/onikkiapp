@@ -27,6 +27,8 @@ class OnIkkiApplication : Application() {
         // Before anything (the accessibility service runs in this process) can ask "is this app unlocked?".
         BlockOverrides.init(this)
         ReminderNotifier.createChannels(this)
+        // 📍 Harakat: recording runs by itself (it's off only if the user turned it off).
+        com.onikki.app.service.MoveTrackingService.ensureStarted(this)
         keepRemindersInSync()
         appScope.launch(Dispatchers.IO) {
             runCatching { com.onikki.app.data.repository.VocabSeeder.ensure(this@OnIkkiApplication, database) }

@@ -25,6 +25,10 @@
          check runs from the accessibility service while another app is open — background access. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- 📍 Harakat: all-day movement recording (a quiet location foreground service + the step counter). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
     <!-- Bank card SMS → Moliya (parsed on the phone only). Off until the user enables it. Note: Google Play
          allows these only for default SMS apps — fine for direct APK distribution. -->
@@ -137,6 +141,11 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <service
+            android:name=".service.MoveTrackingService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
 
         <service
             android:name=".service.AppBlockAccessibilityService"
