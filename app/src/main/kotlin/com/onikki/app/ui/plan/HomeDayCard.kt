@@ -89,7 +89,16 @@ fun HomeDayCard(onOpenFull: () -> Unit, overdueTasks: Int = 0) {
         }
         return
     }
-    if (cards.isEmpty()) return
+    if (cards.isEmpty()) {
+        if (s.loaded && s.plan?.blocks?.isEmpty() == true) Column(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.surface).clickable(onClick = onOpenFull).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(text = "📋 BUGUN NIMA QILAMAN", color = colors.accent, style = OnIkkiType.kicker)
+            Text(text = "Haftalik rejangiz hali bo'sh — oching va 🗓 Haftalik reja'da ishlarni qo'shing", color = colors.text.muted(0.6f), fontSize = 13.sp, fontFamily = OnIkkiFontFamily)
+        }
+        return
+    }
 
     val startAt = remember(s.date, cards.size) {
         cards.indexOfFirst { it.isNow(s.now) }.takeIf { it >= 0 } ?: cards.indexOfFirst { it.start.isAfter(s.now) }.takeIf { it >= 0 } ?: (cards.size - 1)

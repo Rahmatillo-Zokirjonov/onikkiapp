@@ -360,6 +360,75 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
         return null
     }
 
+    // ------------------------------------------------------------ building the week by hand
+
+    /** Starts an own plan without Excel (an empty week to fill in). */
+    fun startOwnPlan() {
+        val plan = _state.value.plan ?: com.onikki.app.domain.plan.WeekEdit.EMPTY
+        _state.update { it.copy(plan = plan, message = null) }
+        viewModelScope.launch {
+            store.savePlan(plan)
+            show(_state.value.date)
+        }
+    }
+
+    private fun savePlanAndRefresh(next: StudyPlan) {
+        _state.update { it.copy(plan = next) }
+        viewModelScope.launch {
+            store.savePlan(next)
+            show(_state.value.date)
+            countReady()
+            runCatching { ReminderScheduler(getApplication()).resync() }
+        }
+    }
+
+    /** Adds ([old] = null) or changes a block of the weekly routine on [day]. */
+    fun saveRoutineBlock(old: RoutineBlock?, day: java.time.DayOfWeek, title: String, startText: String, endText: String, category: String): String? {
+        val start = StudyPlanParser.timeRange(startText)?.first ?: return "Boshlanish vaqtini 14:30 kabi yozing"
+        val end = StudyPlanParser.timeRange(endText)?.first ?: return "Tugash vaqtini 15:30 kabi yozing"
+        if (title.isBlank()) return "Nomini yozing"
+        if (!end.isAfter(start)) return "Tugash vaqti boshlanishdan keyin bo'lsin"
+        val plan = _state.value.plan ?: com.onikki.app.domain.plan.WeekEdit.EMPTY
+        savePlanAndRefresh(DayPack.withBlock(plan, old, RoutineBlock(day, start, end, title.trim(), category)))
+        return null
+    }
+
+    fun deleteRoutineBlock(b: RoutineBlock) {
+        val plan = _state.value.plan ?: return
+        savePlanAndRefresh(DayPack.withBlock(plan, b, null))
+    }
+
+    fun copyDay(from: java.time.DayOfWeek, to: Set<java.time.DayOfWeek>, replace: Boolean) {
+        val plan = _state.value.plan ?: return
+        savePlanAndRefresh(com.onikki.app.domain.plan.WeekEdit.copyDay(plan, from, to, replace))
+    }
+
+    fun clearDay(day: java.time.DayOfWeek) {
+        val plan = _state.value.plan ?: return
+        savePlanAndRefresh(com.onikki.app.domain.plan.WeekEdit.clearDay(plan, day))
+    }
+
+    /**
+     * "↻ O'tgan haftani takrorlash": every day of the shown week gets last week's changes of the same
+     * day (extra tasks, moves, skips, renames). Returns through [message] how many days changed.
+     */
+    fun repeatLastWeek() {
+        val s = _state.value
+        viewModelScope.launch {
+            var days = 0
+            DayPack.week(s.date).forEach { d ->
+                val last = store.dayChanges(d.minusDays(7))
+                if (com.onikki.app.domain.plan.WeekEdit.isEmpty(last)) return@forEach
+                val stamp = System.currentTimeMillis().toString(36)
+                store.saveDayChanges(d, com.onikki.app.domain.plan.WeekEdit.repeat(store.dayChanges(d), last) { i -> "$stamp$i${d.dayOfMonth}" })
+                days++
+            }
+            _state.update { it.copy(message = if (days == 0) "O'tgan haftada qo'shimcha ish yoki o'zgarish yo'q edi — haftalik reja o'zi takrorlanadi" else "✓ O'tgan haftadan $days kunning o'zgarishlari qo'shildi") }
+            show(s.date)
+            runCatching { ReminderScheduler(getApplication()).resync() }
+        }
+    }
+
     // ------------------------------------------------------------ preparing ahead
 
     /** How many days of the shown week already have their material (words + pack). */

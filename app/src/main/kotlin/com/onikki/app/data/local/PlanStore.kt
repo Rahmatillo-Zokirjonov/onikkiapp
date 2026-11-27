@@ -30,7 +30,8 @@ class PlanStore(context: Context) {
     private val prefs = app.getSharedPreferences("plan", Context.MODE_PRIVATE)
 
     suspend fun load(): StudyPlan? = withContext(Dispatchers.IO) {
-        if (file.exists()) StudyPlanCodec.decode(file.readText()).takeUnless { it.isEmpty } else null
+        // An own plan may still be empty (just started) — it's a plan all the same.
+        if (file.exists()) StudyPlanCodec.decode(file.readText()) else null
     }
 
     /** Reads the chosen .xlsx and keeps the plan; throws with a message the user can read. */

@@ -95,13 +95,17 @@ fun TodayPlanRoute(onBack: (() -> Unit)?, onOpenChain: () -> Unit) {
         sub == "speaking" -> SpeakingRoute(LEVEL, onBack = { sub = null })
         sub == "podcast" -> PodcastRoute(LEVEL, onBack = { sub = null })
         sub == "dayend" -> DayEndRoute(state.date, onBack = { sub = null })
+        sub == "week" -> {
+            BackHandler { sub = null }
+            WeekEditorScreen(state, viewModel, onBack = { sub = null })
+        }
         sub == "writing" -> {
             BackHandler { sub = null }
             WritingScreen(state, viewModel, onBack = { sub = null })
         }
         else -> {
             if (onBack != null) BackHandler(onBack = onBack)
-            TodayPlanScreen(state, viewModel, onBack, onDayEnd = { sub = "dayend" }) { action ->
+            TodayPlanScreen(state, viewModel, onBack, onDayEnd = { sub = "dayend" }, onWeek = { sub = "week" }) { action ->
                 when (action) {
                     GuideAction.GRAMMAR -> sub = "grammar"
                     GuideAction.SPEAKING -> sub = "speaking"
@@ -138,7 +142,7 @@ internal fun duration(minutes: Long): String = when {
 }
 
 @Composable
-private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, onBack: (() -> Unit)?, onDayEnd: () -> Unit, onAction: (GuideAction) -> Unit) {
+private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, onBack: (() -> Unit)?, onDayEnd: () -> Unit, onWeek: () -> Unit, onAction: (GuideAction) -> Unit) {
     val colors = LocalOnIkkiColors.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::import) }
     val pick = { picker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream", "*/*")) }
@@ -152,7 +156,10 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
         item {
             // Opened from Bosh sahifa it has a back arrow; as the Reja tab's first screen it doesn't.
             val importButton: @Composable () -> Unit = {
-                if (s.plan != null) Text(text = "📥", fontSize = 19.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = pick).padding(8.dp))
+                if (s.plan != null) Row {
+                    Text(text = "🗓", fontSize = 19.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onWeek).padding(8.dp))
+                    Text(text = "📥", fontSize = 19.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = pick).padding(8.dp))
+                }
             }
             if (onBack != null) SubScreenHeader(title = "📋 Bugun", onBack = onBack, action = importButton)
             else Row(verticalAlignment = Alignment.CenterVertically) {
@@ -172,11 +179,17 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
             }
         }
         if (s.loaded && s.plan == null) {
-            item { ImportCard(s.importing, pick) }
+            item { ImportCard(s.importing, pick, onOwn = { viewModel.startOwnPlan(); onWeek() }) }
             return@LazyColumn
         }
         item { DateRow(s, viewModel) }
         item { WeekPrepareCard(s, viewModel) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OnIkkiButton(text = "🗓 Haftalik reja", onClick = onWeek, variant = OnIkkiButtonVariant.SECONDARY, modifier = Modifier.weight(1f))
+                OnIkkiButton(text = "↻ O'tgan haftani takrorlash", onClick = viewModel::repeatLastWeek, variant = OnIkkiButtonVariant.SECONDARY, modifier = Modifier.weight(1f))
+            }
+        }
         if (s.pending.isNotEmpty()) item { ConflictCard(s.pending, viewModel) }
         if (s.isToday) item { NowCard(s) { open = it.key } }
         s.english?.let { e -> item { EnglishCard(e) } }
@@ -215,7 +228,7 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
 }
 
 @Composable
-private fun ImportCard(importing: Boolean, onPick: () -> Unit) {
+private fun ImportCard(importing: Boolean, onPick: () -> Unit, onOwn: () -> Unit) {
     val colors = LocalOnIkkiColors.current
     Column(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.surface).border(BorderStroke(1.dp, colors.heroBorder), RoundedCornerShape(22.dp)).padding(18.dp),
@@ -229,6 +242,7 @@ private fun ImportCard(importing: Boolean, onPick: () -> Unit) {
             fontFamily = OnIkkiFontFamily
         )
         OnIkkiButton(text = if (importing) "Yuklanmoqda…" else "📥 Excel rejani yuklash", onClick = onPick, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp))
+        OnIkkiButton(text = "✍️ Rejani o'zim tuzaman", onClick = onOwn, variant = OnIkkiButtonVariant.SECONDARY, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp))
     }
 }
 
