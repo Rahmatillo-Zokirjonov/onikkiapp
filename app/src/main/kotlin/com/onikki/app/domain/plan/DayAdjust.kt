@@ -133,6 +133,41 @@ object DayAdjust {
         else c.copy(moves = c.moves + (item.key to (start to end)))
     }
 
+
+    /** [item] really ended at [now] (earlier than planned): its time is cut, the rest becomes free time. */
+    fun finishAt(c: DayChanges, item: PlanItem, now: LocalTime): DayChanges {
+        if (!now.isAfter(item.start) || !now.isBefore(item.end)) return c
+        val extra = item.extra
+        return if (extra != null) c.copy(extras = c.extras.map { if (it.id == extra.id) it.copy(end = now) else it })
+        else c.copy(moves = c.moves + (item.key to (item.start to now)))
+    }
+
+    /**
+     * [item] runs [minutes] longer. With [shiftRest] the busy items after it that the longer one would
+     * run into move on by as much as needed, one after another, until a gap absorbs the delay.
+     */
+    fun extend(day: List<PlanItem>, c: DayChanges, item: PlanItem, minutes: Long, shiftRest: Boolean): DayChanges {
+        val newEnd = item.end.plusMinutes(minutes).let { if (!it.isAfter(item.end)) LocalTime.MAX else it }
+        var out = setTime(c, item, item.start, newEnd)
+        if (!shiftRest) return out
+        var cursor = newEnd
+        day.filter { it.key != item.key && !it.free && it.habitId == null && !it.start.isBefore(item.start) }
+            .sortedBy { it.start }
+            .forEach { next ->
+                if (!next.start.isBefore(cursor)) return out
+                val end = cursor.plusMinutes(next.minutes).let { if (!it.isAfter(cursor)) LocalTime.MAX else it }
+                out = setTime(out, next, cursor, end)
+                cursor = end
+            }
+        return out
+    }
+
+    private fun setTime(c: DayChanges, item: PlanItem, start: LocalTime, end: LocalTime): DayChanges {
+        val extra = item.extra
+        return if (extra != null) c.copy(extras = c.extras.map { if (it.id == extra.id) it.copy(start = start, end = end) else it })
+        else c.copy(moves = c.moves + (item.key to (start to end)))
+    }
+
     /** Takes [item] off its day: a plan block is left out, an extra task removed. */
     fun takeOut(c: DayChanges, item: PlanItem): DayChanges {
         val extra = item.extra

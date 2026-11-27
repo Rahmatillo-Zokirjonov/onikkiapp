@@ -279,3 +279,29 @@ internal fun WeekPrepareCard(s: TodayPlanState, viewModel: TodayPlanViewModel) {
         s.prepareError?.let { Text(text = it, color = colors.warmAccent, fontSize = 13.sp, fontFamily = OnIkkiFontFamily) }
     }
 }
+
+/** "⏱ Uzaytirish": the item took longer — how much, and whether what comes after moves on too. */
+@Composable
+internal fun ExtendSheet(item: PlanItem, onDismiss: () -> Unit, onExtend: (Long, Boolean) -> Unit) {
+    var minutes by rememberSaveable(item.key) { mutableStateOf(15L) }
+    var shift by rememberSaveable(item.key) { mutableStateOf(true) }
+    val colors = LocalOnIkkiColors.current
+    OnIkkiSheet(title = "⏱ \"${item.title}\" cho'zildi", onDismiss = onDismiss) {
+        Text(text = "Rejada: ${span(item.start, item.end)}. Qancha uzaytiramiz?", color = colors.text.muted(0.6f), fontSize = 13.sp, fontFamily = OnIkkiFontFamily)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(15L, 30L, 45L, 60L).forEach { m -> FilterChip(selected = m == minutes, onClick = { minutes = m }, label = { Text("+$m daq") }) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = shift, onClick = { shift = true }, label = { Text("Keyingi ishlar ham surilsin") })
+            FilterChip(selected = !shift, onClick = { shift = false }, label = { Text("Faqat shu ish") })
+        }
+        Text(
+            text = if (shift) "Ortidan keladigan ishlar ${minutes} daqiqagacha suriladi — birinchi bo'sh vaqt kechikishni yutadi."
+            else "Faqat shu ish uzayadi; ustiga tushgan ish ⚠ to'qnashuv bilan ko'rsatiladi.",
+            color = colors.text.muted(0.5f),
+            fontSize = 12.sp,
+            fontFamily = OnIkkiFontFamily
+        )
+        OnIkkiButton(text = "Uzaytirish", onClick = { onExtend(minutes, shift) }, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
+    }
+}

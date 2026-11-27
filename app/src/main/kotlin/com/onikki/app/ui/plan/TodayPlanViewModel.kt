@@ -43,6 +43,8 @@ data class TodayPlanState(
     val blocks: List<DayBlock> = emptyList(),
     /** Habits with a time on this day, as day items. */
     val habitItems: List<PlanItem> = emptyList(),
+    /** Done / half / not done per item (shared with 🌙 Kun yakuni). */
+    val marks: Map<String, com.onikki.app.domain.plan.Mark> = emptyMap(),
     /** The day as it really goes (extra tasks, moves, skips applied). */
     val items: List<PlanItem> = emptyList(),
     val changes: DayChanges = DayChanges(),
@@ -127,7 +129,7 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             val changes = store.dayChanges(date)
-            _state.update { it.copy(words = store.dayWords(date), pack = store.pack(date), habitItems = habitItemsOn(date)) }
+            _state.update { it.copy(words = store.dayWords(date), pack = store.pack(date), habitItems = habitItemsOn(date), marks = store.marks(date)) }
             applyChanges(changes, save = false)
         }
     }
@@ -310,6 +312,33 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
                 AiOutcome.Offline -> _state.update { it.copy(checking = false, writingError = "Internet kerak (matnni AI tekshiradi)") }
             }
         }
+    }
+
+    // ------------------------------------------------------------ how the day really goes
+
+    /** Marks an item done / half / not done (the same marks as 🌙 Kun yakuni). */
+    fun mark(item: PlanItem, mark: com.onikki.app.domain.plan.Mark?) {
+        val s = _state.value
+        val marks = if (mark == null) s.marks - item.key else s.marks + (item.key to mark)
+        _state.update { it.copy(marks = marks) }
+        viewModelScope.launch {
+            store.saveMarks(s.date, marks)
+            store.saveDone(s.date, com.onikki.app.domain.plan.DayScore.percent(s.items.filter { it.habitId == null }, marks))
+        }
+    }
+
+    /** "✓ Hozir tugatdim": the item ends now (its unused time becomes free) and counts as done. */
+    fun finishNow(item: PlanItem) {
+        if (item.habitId != null) { markHabitDone(item); return }
+        val now = LocalTime.now().withSecond(0).withNano(0)
+        if (_state.value.isToday && item.isNow(now)) applyChanges(DayAdjust.finishAt(_state.value.changes, item, now))
+        mark(item, com.onikki.app.domain.plan.Mark.DONE)
+    }
+
+    /** "⏱ Uzaytirish": the item runs [minutes] longer; [shiftRest] pushes what comes after it. */
+    fun extend(item: PlanItem, minutes: Long, shiftRest: Boolean) {
+        val s = _state.value
+        applyChanges(DayAdjust.extend(s.items, s.changes, item, minutes, shiftRest))
     }
 
     // ------------------------------------------------------------ habits in the day

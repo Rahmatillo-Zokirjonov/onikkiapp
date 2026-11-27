@@ -156,14 +156,11 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
         item {
             // Opened from Bosh sahifa it has a back arrow; as the Reja tab's first screen it doesn't.
             val importButton: @Composable () -> Unit = {
-                if (s.plan != null) Row {
-                    Text(text = "🗓", fontSize = 19.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onWeek).padding(8.dp))
-                    Text(text = "📥", fontSize = 19.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = pick).padding(8.dp))
-                }
+                if (s.plan != null) PlanMenu(onWeek = onWeek, onRepeat = viewModel::repeatLastWeek, onImport = pick, onPrepare = viewModel::prepareWeek)
             }
             if (onBack != null) SubScreenHeader(title = "📋 Bugun", onBack = onBack, action = importButton)
             else Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = "📋 Kun tartibi (Excel)", color = colors.text, style = OnIkkiType.screenTitle, modifier = Modifier.weight(1f))
+                Text(text = "Kun tartibi", color = colors.text, style = OnIkkiType.screenTitle, modifier = Modifier.weight(1f))
                 importButton()
             }
         }
@@ -184,12 +181,6 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
         }
         item { DateRow(s, viewModel) }
         item { WeekPrepareCard(s, viewModel) }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OnIkkiButton(text = "🗓 Haftalik reja", onClick = onWeek, variant = OnIkkiButtonVariant.SECONDARY, modifier = Modifier.weight(1f))
-                OnIkkiButton(text = "↻ O'tgan haftani takrorlash", onClick = viewModel::repeatLastWeek, variant = OnIkkiButtonVariant.SECONDARY, modifier = Modifier.weight(1f))
-            }
-        }
         if (s.pending.isNotEmpty()) item { ConflictCard(s.pending, viewModel) }
         if (s.isToday) item { NowCard(s) { open = it.key } }
         s.english?.let { e -> item { EnglishCard(e) } }
@@ -225,6 +216,22 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
         (if (weekly) viewModel.addWeeklyBlock(title, start, end, "Shaxsiy") else viewModel.addExtra(title, start, end, level))
             .also { if (it == null) adding = false }
     })
+}
+
+/** The plan's tools in one place: week editor, repeat last week, Excel, prepare the week. */
+@Composable
+private fun PlanMenu(onWeek: () -> Unit, onRepeat: () -> Unit, onImport: () -> Unit, onPrepare: () -> Unit) {
+    var open by androidx.compose.runtime.remember { mutableStateOf(false) }
+    val colors = LocalOnIkkiColors.current
+    Box {
+        Text(text = "⋮", color = colors.text.muted(0.75f), fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(CircleShape).clickable { open = true }.padding(horizontal = 12.dp, vertical = 2.dp))
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            androidx.compose.material3.DropdownMenuItem(text = { Text("🗓 Haftalik reja (tahrirlash)") }, onClick = { open = false; onWeek() })
+            androidx.compose.material3.DropdownMenuItem(text = { Text("↻ O'tgan haftani takrorlash") }, onClick = { open = false; onRepeat() })
+            androidx.compose.material3.DropdownMenuItem(text = { Text("✨ Haftani tayyorlash (AI)") }, onClick = { open = false; onPrepare() })
+            androidx.compose.material3.DropdownMenuItem(text = { Text("📥 Excel'dan qayta yuklash") }, onClick = { open = false; onImport() })
+        }
+    }
 }
 
 @Composable

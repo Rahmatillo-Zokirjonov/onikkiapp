@@ -175,7 +175,13 @@ fun HomeScreen(
         // "Katta maqsad" lives in Reja → Maqsadlar now, not on Bosh sahifa.
         WordChainCard(onClick = onOpenWordChain)
         LearnEntryCard(onClick = onOpenLearn)
-        TodayPlanSection(state, onToggleTask = onToggleTask, onOpenPlan = { onOpenTab(OnIkkiTab.PLAN) })
+        com.onikki.app.ui.plan.DayStatsCard(
+            tasksDone = state.completedCount,
+            tasksTotal = state.totalCount,
+            habitsDone = state.habits.count { it.isActiveToday && it.isDoneToday },
+            habitsDue = state.habits.count { it.isActiveToday },
+            onOpen = { onOpenTab(OnIkkiTab.PLAN) }
+        )
         HabitsSection(habits = state.habits, onTapHabit = onTapHabit, onOpenAll = { onOpenTab(OnIkkiTab.PLAN) })
         AssistantEntryRow(onClick = onOpenAssistant)
         DayReviewEntryRow(review = state.review, now = state.now, onClick = onOpenDayReview)

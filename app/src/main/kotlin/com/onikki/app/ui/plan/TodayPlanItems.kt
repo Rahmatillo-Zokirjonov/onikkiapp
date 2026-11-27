@@ -133,7 +133,12 @@ internal fun ItemRow(item: PlanItem, s: TodayPlanState, open: Boolean, onToggle:
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = OnIkkiFontFamily
                 )
-                Text(text = "${itemIcon(item)} ${item.title}", color = colors.text.muted(if (past) 0.45f else 1f), fontSize = 15.sp, fontFamily = OnIkkiFontFamily)
+                Text(
+                    text = (s.marks[item.key]?.let { "${it.icon} " } ?: "") + "${itemIcon(item)} ${item.title}",
+                    color = colors.text.muted(if (past || s.marks[item.key] == com.onikki.app.domain.plan.Mark.DONE) 0.5f else 1f),
+                    fontSize = 15.sp,
+                    fontFamily = OnIkkiFontFamily
+                )
             }
             if (!item.free) Text(text = if (s.blockNotify) level.icon else "🔕", fontSize = 15.sp, modifier = Modifier.padding(horizontal = 4.dp))
             Text(text = if (open) "▲" else "▼", color = colors.text.muted(0.35f), fontSize = 11.sp)
@@ -148,6 +153,8 @@ private fun ItemDetails(item: PlanItem, s: TodayPlanState, level: NotifyLevel, v
     val context = LocalContext.current
     var noSlot by rememberSaveable(item.key) { mutableStateOf(false) }
     var editing by rememberSaveable(item.key) { mutableStateOf(false) }
+    var extending by rememberSaveable(item.key) { mutableStateOf(false) }
+    if (extending) ExtendSheet(item, onDismiss = { extending = false }) { m, shift -> viewModel.extend(item, m, shift); extending = false }
     if (editing) BlockEditSheet(
         item = item,
         onDismiss = { editing = false },
@@ -162,6 +169,18 @@ private fun ItemDetails(item: PlanItem, s: TodayPlanState, level: NotifyLevel, v
             return@Column
         }
         Text(text = "⏱ ${duration(item.minutes)}", color = colors.text.muted(0.5f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
+        if (!item.free) {
+            val mark = s.marks[item.key]
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                when {
+                    mark == com.onikki.app.domain.plan.Mark.DONE -> SmallAction("✓ Bajarilgan · bekor qilish") { viewModel.mark(item, null) }
+                    s.isToday && item.isNow(s.now) -> SmallAction("✓ Hozir tugatdim") { viewModel.finishNow(item) }
+                    else -> SmallAction("✓ Bajarildi") { viewModel.mark(item, com.onikki.app.domain.plan.Mark.DONE) }
+                }
+                if (mark == null) SmallAction("½ Qisman") { viewModel.mark(item, com.onikki.app.domain.plan.Mark.PARTIAL) }
+                SmallAction("⏱ Uzaytirish") { extending = true }
+            }
+        }
         item.block?.let { blk -> BlockContent(blk, item, s, viewModel, onAction) }
         if (!item.free) {
             SheetFieldLabel("Bildirishnoma (har hafta shu blok uchun)")

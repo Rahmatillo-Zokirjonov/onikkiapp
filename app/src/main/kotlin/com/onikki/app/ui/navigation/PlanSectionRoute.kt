@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,13 +38,13 @@ import com.onikki.app.ui.theme.OnIkkiShapes
 // state with Kunlik reja (1b), but doesn't show how you switch between
 // them. This segmented switcher is our own addition to make that real —
 // not something pulled directly from the mockup.
-private enum class PlanSubTab(val label: String) {
-    // The Excel day plan (📋 Bugun) — what "Reja" means to the user; tasks moved to their own tab.
-    DAILY_PLAN("Kunlik reja"),
-    TASKS("Vazifalar"),
-    GOALS("Maqsadlar"),
-    TIMETABLE("Jadval"),
-    HABITS("Odatlar")
+private enum class PlanSubTab(val label: String, val icon: String) {
+    // The day plan (Excel or own) — what "Reja" means to the user; tasks have their own tab.
+    DAILY_PLAN("Kun", "📋"),
+    TASKS("Vazifalar", "✅"),
+    GOALS("Maqsadlar", "🎯"),
+    TIMETABLE("Jadval", "🗓"),
+    HABITS("Odatlar", "🔁")
 }
 
 @Composable
@@ -74,23 +76,26 @@ private fun PlanSubTabSwitcher(selected: PlanSubTab, onSelect: (PlanSubTab) -> U
     val colors = LocalOnIkkiColors.current
     Row(
         modifier = Modifier
-            .padding(horizontal = 18.dp, vertical = 10.dp)
             .fillMaxWidth()
-            .border(BorderStroke(1.dp, colors.divider), OnIkkiShapes.medium)
+            .horizontalScroll(androidx.compose.foundation.rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
     ) {
         PlanSubTab.entries.forEach { tab ->
             val isSelected = tab == selected
             Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                    .background(if (isSelected) colors.accent.copy(alpha = 0.16f) else colors.surface)
+                    .border(BorderStroke(1.dp, if (isSelected) colors.accent else colors.divider), androidx.compose.foundation.shape.RoundedCornerShape(50))
                     .clickable { onSelect(tab) }
-                    .padding(vertical = 7.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = tab.label,
+                    text = "${tab.icon} ${tab.label}",
                     color = if (isSelected) colors.accent else colors.text,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     maxLines = 1,
                     fontFamily = OnIkkiFontFamily
                 )

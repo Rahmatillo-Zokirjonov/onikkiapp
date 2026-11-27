@@ -109,6 +109,7 @@ fun HomeDayCard(onOpenFull: () -> Unit, overdueTasks: Int = 0) {
     var editing by remember { mutableStateOf<PlanItem?>(null) }
     var moving by remember { mutableStateOf<PlanItem?>(null) }
     var swapping by remember { mutableStateOf<PlanItem?>(null) }
+    var extending by remember { mutableStateOf<PlanItem?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -117,7 +118,10 @@ fun HomeDayCard(onOpenFull: () -> Unit, overdueTasks: Int = 0) {
         }
         HorizontalPager(state = pager, pageSpacing = 10.dp, key = { cards.getOrNull(it)?.key ?: it }) { page ->
             cards.getOrNull(page)?.let { item ->
-                DayPage(item, s, onOpen = onOpenFull, onEdit = { editing = item }, onRemove = { viewModel.skip(item) }, onMove = { moving = item }, onSwap = { swapping = item }, onHabitDone = { viewModel.markHabitDone(item) })
+                DayPage(
+                    item, s, onOpen = onOpenFull, onEdit = { editing = item }, onRemove = { viewModel.skip(item) }, onMove = { moving = item }, onSwap = { swapping = item },
+                    onHabitDone = { viewModel.markHabitDone(item) }, onDone = { viewModel.finishNow(item) }, onExtend = { extending = item }
+                )
             }
         }
         // Where you are in the day: one dot per card, the current one long.
@@ -140,6 +144,7 @@ fun HomeDayCard(onOpenFull: () -> Unit, overdueTasks: Int = 0) {
         ) else ExtraEditSheet(item, onDismiss = { editing = null }) { t, st, en -> viewModel.editExtra(item, t, st, en).also { if (it == null) editing = null } }
     }
     moving?.let { item -> MoveDaySheet(item, viewModel, onDismiss = { moving = null }) }
+    extending?.let { item -> ExtendSheet(item, onDismiss = { extending = null }) { m, shift -> viewModel.extend(item, m, shift); extending = null } }
     swapping?.let { item ->
         OnIkkiSheet(title = "⇄ Qaysi ish bilan almashtiramiz?", onDismiss = { swapping = null }) {
             Text(text = "\"${item.title}\" (${span(item.start, item.end)}) tanlagan ishingiz vaqtiga o'tadi, u esa bunisining o'rniga.", color = colors.text.muted(0.6f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
@@ -158,7 +163,10 @@ fun HomeDayCard(onOpenFull: () -> Unit, overdueTasks: Int = 0) {
 }
 
 @Composable
-private fun DayPage(item: PlanItem, s: TodayPlanState, onOpen: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit, onMove: () -> Unit, onSwap: () -> Unit, onHabitDone: () -> Unit) {
+private fun DayPage(
+    item: PlanItem, s: TodayPlanState, onOpen: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit, onMove: () -> Unit, onSwap: () -> Unit,
+    onHabitDone: () -> Unit, onDone: () -> Unit, onExtend: () -> Unit
+) {
     val colors = LocalOnIkkiColors.current
     val tint = itemColor(item)
     val now = item.isNow(s.now)
@@ -189,6 +197,10 @@ private fun DayPage(item: PlanItem, s: TodayPlanState, onOpen: () -> Unit, onEdi
                         DropdownMenuItem(text = { Text(if (item.done) "✓ Bugun bajarildi" else "✓ Bajardim") }, onClick = { menu = false; if (!item.done) onHabitDone() })
                         return@DropdownMenu
                     }
+                    if (s.marks[item.key] != com.onikki.app.domain.plan.Mark.DONE) {
+                        DropdownMenuItem(text = { Text(if (now) "✓ Hozir tugatdim" else "✓ Bajarildi") }, onClick = { menu = false; onDone() })
+                    }
+                    DropdownMenuItem(text = { Text("⏱ Uzaytirish") }, onClick = { menu = false; onExtend() })
                     DropdownMenuItem(text = { Text("✎ Tahrirlash") }, onClick = { menu = false; onEdit() })
                     DropdownMenuItem(text = { Text("📅 Boshqa kunga o'tkazish") }, onClick = { menu = false; onMove() })
                     DropdownMenuItem(text = { Text("⇄ Almashtirish") }, onClick = { menu = false; onSwap() })
@@ -196,7 +208,7 @@ private fun DayPage(item: PlanItem, s: TodayPlanState, onOpen: () -> Unit, onEdi
                 }
             }
         }
-        Text(text = "${itemIcon(item)} ${item.title}", color = colors.text.muted(if (past) 0.55f else 1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = OnIkkiFontFamily, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(text = (if (s.marks[item.key] == com.onikki.app.domain.plan.Mark.DONE) "✓ " else "") + "${itemIcon(item)} ${item.title}", color = colors.text.muted(if (past) 0.55f else 1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = OnIkkiFontFamily, maxLines = 3, overflow = TextOverflow.Ellipsis)
         // The plan's own words for it today (the Excel line), when there is one.
         item.block?.let { blk ->
             val headline = BlockGuide.explain(blk, s.english, s.plan?.tips.orEmpty()).headline
