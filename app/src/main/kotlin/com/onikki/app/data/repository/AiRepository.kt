@@ -80,6 +80,12 @@ Javobni o'zbek tilida yoz. Tuzilishi:
 4) "Maslahat:" — 1–2 ta qisqa maslahat.
 Topshiriqqa mos kelmasa, buni ham ayt."""
 
+private const val GRAMMAR_QUIZ_SYSTEM = """You write a short multiple-choice grammar test for an Uzbek student of English (level A2).
+Make exactly the requested number of questions on the given topic: a sentence with a gap (___) or a choice of the correct
+sentence, four options, one right. Write ONE question per line in exactly this form and nothing else:
+question | option A | option B | option C | option D | number of the right option (1-4)
+No numbering, no headings, no explanations."""
+
 private const val CHAIN_STORY_SYSTEM = """You write very short, simple English stories (A2–B1) for an Uzbek student who memorises a word list IN ORDER.
 Use EVERY given word exactly once and in EXACTLY the given order (a natural form such as past tense or plural is fine).
 Wrap each of those words in **double asterisks**; nothing else is bold. Make it vivid and easy to picture, about one short
@@ -303,6 +309,15 @@ class AiRepository(private val context: Context, private val db: AppDatabase) {
             is ClaudeResult.Error -> AiOutcome.Failed(r.message)
             is ClaudeResult.Success -> com.onikki.app.domain.vocab.VocabImport.parse(r.text).takeIf { it.isNotEmpty() }?.let { AiOutcome.Ok(it) }
                 ?: AiOutcome.Failed("AI so'zlarni tuza olmadi, qayta urinib ko'ring")
+        }
+    }
+
+    /** [count] multiple-choice questions on the day's grammar [topic], for the evening test. */
+    suspend fun grammarQuiz(topic: String, count: Int): AiOutcome<List<com.onikki.app.domain.plan.GrammarQ>> = call { client ->
+        when (val r = client.sendMessage(GRAMMAR_QUIZ_SYSTEM, "Topic: $topic\nNumber of questions: $count", maxTokens = 3000)) {
+            is ClaudeResult.Error -> AiOutcome.Failed(r.message)
+            is ClaudeResult.Success -> com.onikki.app.domain.plan.DayTest.parseGrammar(r.text).takeIf { it.isNotEmpty() }?.let { AiOutcome.Ok(it) }
+                ?: AiOutcome.Failed("AI test tuza olmadi")
         }
     }
 

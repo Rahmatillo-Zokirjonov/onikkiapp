@@ -97,6 +97,39 @@ class PlanStore(context: Context) {
         prefs.edit().putBoolean("block_notify", on).apply()
     }
 
+    // ------------------------------------------------------------ the end of the day
+
+    suspend fun marks(date: LocalDate): Map<String, com.onikki.app.domain.plan.Mark> = withContext(Dispatchers.IO) {
+        val f = File(dir, "plan_marks_$date.tsv")
+        if (f.exists()) com.onikki.app.domain.plan.DayScore.decodeMarks(f.readText()) else emptyMap()
+    }
+
+    suspend fun saveMarks(date: LocalDate, marks: Map<String, com.onikki.app.domain.plan.Mark>) = withContext(Dispatchers.IO) {
+        File(dir, "plan_marks_$date.tsv").writeText(com.onikki.app.domain.plan.DayScore.encodeMarks(marks))
+    }
+
+    /** The day's two numbers: plan done % and English test %. */
+    fun result(date: LocalDate): com.onikki.app.domain.plan.DayResult {
+        val done = prefs.getInt("done_$date", -1).takeIf { it >= 0 }
+        val test = prefs.getInt("test_$date", -1).takeIf { it >= 0 }
+        return com.onikki.app.domain.plan.DayResult(date, done, test)
+    }
+
+    fun saveDone(date: LocalDate, percent: Int?) {
+        prefs.edit().apply { if (percent == null) remove("done_$date") else putInt("done_$date", percent) }.apply()
+    }
+
+    fun saveTest(date: LocalDate, percent: Int) {
+        prefs.edit().putInt("test_$date", percent).apply()
+    }
+
+    /** The evening "kun yakuni" reminder. */
+    fun eveningNotify(): Boolean = prefs.getBoolean("evening", true)
+
+    fun setEveningNotify(on: Boolean) {
+        prefs.edit().putBoolean("evening", on).apply()
+    }
+
     /** The 06:00 "bugungi reja" notification. */
     fun morningNotify(): Boolean = prefs.getBoolean("morning", true)
 

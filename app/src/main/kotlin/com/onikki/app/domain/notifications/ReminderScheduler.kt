@@ -67,7 +67,12 @@ class ReminderScheduler(private val context: Context) {
                     .map { (at, item) -> PlannedReminder("plan@$date@${item.key}", ReminderType.PLAN_ITEM, at) }
             }
         }.orEmpty()
-        apply(plan + chain + morning + blocks)
+        // 22:15: "kun yakuni" — mark the day and take the English test.
+        val evening = if (planStore.eveningNotify() && planStore.load() != null) {
+            (0..1).map { today.plusDays(it.toLong()).atTime(22, 15) }.filter { it.isAfter(now) }
+                .map { PlannedReminder("dayend:${it.toLocalDate()}", ReminderType.DAY_END, it) }
+        } else emptyList()
+        apply(plan + chain + morning + blocks + evening)
     }
 
     private fun apply(plan: List<PlannedReminder>) {

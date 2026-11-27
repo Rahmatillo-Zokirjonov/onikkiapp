@@ -90,13 +90,14 @@ fun TodayPlanRoute(onBack: () -> Unit, onOpenChain: () -> Unit) {
         sub == "grammar" -> GrammarRoute(LEVEL, onBack = { sub = null })
         sub == "speaking" -> SpeakingRoute(LEVEL, onBack = { sub = null })
         sub == "podcast" -> PodcastRoute(LEVEL, onBack = { sub = null })
+        sub == "dayend" -> DayEndRoute(state.date, onBack = { sub = null })
         sub == "writing" -> {
             BackHandler { sub = null }
             WritingScreen(state, viewModel, onBack = { sub = null })
         }
         else -> {
             BackHandler(onBack = onBack)
-            TodayPlanScreen(state, viewModel, onBack) { action ->
+            TodayPlanScreen(state, viewModel, onBack, onDayEnd = { sub = "dayend" }) { action ->
                 when (action) {
                     GuideAction.GRAMMAR -> sub = "grammar"
                     GuideAction.SPEAKING -> sub = "speaking"
@@ -133,7 +134,7 @@ internal fun duration(minutes: Long): String = when {
 }
 
 @Composable
-private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, onBack: () -> Unit, onAction: (GuideAction) -> Unit) {
+private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, onBack: () -> Unit, onDayEnd: () -> Unit, onAction: (GuideAction) -> Unit) {
     val colors = LocalOnIkkiColors.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::import) }
     val pick = { picker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream", "*/*")) }
@@ -185,6 +186,14 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
             )
         }
         if (s.skippedBlocks.isNotEmpty()) item { SkippedRow(s, viewModel) }
+        item {
+            OnIkkiButton(
+                text = "🌙 Kun yakuni — belgilash va ingliz testi",
+                onClick = onDayEnd,
+                variant = if (s.isToday && s.now.hour >= 20) OnIkkiButtonVariant.PRIMARY else OnIkkiButtonVariant.SECONDARY,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            )
+        }
         item { BlockNotifyRow(s.blockNotify, viewModel::setBlockNotify) }
         item { MorningRow(s.morning, viewModel::setMorning) }
     }

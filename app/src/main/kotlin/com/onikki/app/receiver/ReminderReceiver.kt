@@ -95,6 +95,20 @@ class ReminderReceiver : BroadcastReceiver() {
                 com.onikki.app.domain.notifications.PlanNotifier.show(context, key, title, text, level)
             }
 
+            ReminderType.DAY_END -> {
+                val planStore = com.onikki.app.data.local.PlanStore(context)
+                if (!planStore.eveningNotify() || planStore.load() == null) return
+                val r = planStore.result(today)
+                ReminderNotifier.show(
+                    context, key, ReminderChannel.DAY_PLAN,
+                    title = "🌙 Kun yakuni",
+                    text = listOfNotNull(
+                        r.done?.let { "Reja: $it% bajarildi" } ?: "Bugungi bloklarni belgilang (✓ / ½ / ✗)",
+                        r.test?.let { "Ingliz testi: $it%" } ?: "Ingliz testini ishlang — bugun necha foiz o'zlashtirdingiz?"
+                    ).joinToString(" · ")
+                )
+            }
+
             ReminderType.DAY_PLAN -> {
                 val planStore = com.onikki.app.data.local.PlanStore(context)
                 if (!planStore.morningNotify()) return
