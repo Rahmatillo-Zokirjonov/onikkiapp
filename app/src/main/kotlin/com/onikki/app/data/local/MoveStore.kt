@@ -1,6 +1,8 @@
 package com.onikki.app.data.local
 
 import android.content.Context
+import com.onikki.app.domain.move.Place
+import com.onikki.app.domain.move.Places
 import com.onikki.app.domain.move.StepSample
 import com.onikki.app.domain.move.TrackCodec
 import com.onikki.app.domain.move.TrackPoint
@@ -30,6 +32,10 @@ class MoveStore(context: Context) {
         val f = fileFor(date)
         if (f.exists()) TrackCodec.decode(f.readText()) else emptyList<TrackPoint>() to emptyList()
     }
+
+    /** Places the user named (Uy, Universitet…). */
+    fun places(): List<Place> = Places.decode(prefs.getString("places", "").orEmpty())
+    fun setPlaces(list: List<Place>) = prefs.edit().putString("places", Places.encode(list)).apply()
 
     /** Tracking is on unless the user turned it off. */
     fun enabled(): Boolean = prefs.getBoolean("enabled", true)

@@ -46,6 +46,12 @@ import com.onikki.app.domain.move.PlanMoveCheck
 import com.onikki.app.domain.plan.BlockKind
 import com.onikki.app.domain.move.MoveDay
 import com.onikki.app.domain.move.MoveMode
+import com.onikki.app.domain.move.Place
+import com.onikki.app.domain.move.PlaceTotal
+import com.onikki.app.domain.move.Places
+import com.onikki.app.domain.move.TrackPoint
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.IconButton
 import com.onikki.app.domain.move.MovementAnalysis
 import com.onikki.app.service.MoveTrackingService
 import com.onikki.app.ui.components.OnIkkiButton
@@ -58,9 +64,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.delay
 
-private fun hm(t: Long): String = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).toLocalTime().let { "%02d:%02d".format(it.hour, it.minute) }
+internal fun hmText(t: Long): String = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).toLocalTime().let { "%02d:%02d".format(it.hour, it.minute) }
 
-private fun dur(min: Long): String = when {
+internal fun durText(min: Long): String = when {
     min < 60 -> "$min daq"
     min % 60 == 0L -> "${min / 60} soat"
     else -> "${min / 60} soat ${min % 60} daq"
@@ -75,6 +81,11 @@ fun MoveRoute() {
     var enabled by remember { mutableStateOf(store.enabled()) }
     var sit by remember { mutableIntStateOf(store.sitReminder()) }
     var refresh by remember { mutableIntStateOf(0) }
+    var date by remember { mutableStateOf(LocalDate.now()) }
+    var places by remember { mutableStateOf(store.places()) }
+    var track by remember { mutableStateOf<List<TrackPoint>>(emptyList()) }
+    var week by remember { mutableStateOf<List<WeekDay>>(emptyList()) }
+    var naming by remember { mutableStateOf<PlaceTotal?>(null) }
     var day by remember { mutableStateOf<MoveDay?>(null) }
     var checks by remember { mutableStateOf<List<BlockCheck>>(emptyList()) }
     fun granted(p: String) = ContextCompat.checkSelfPermission(context, p) == PackageManager.PERMISSION_GRANTED
@@ -89,18 +100,28 @@ fun MoveRoute() {
     }
     val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { perms++ }
 
-    LaunchedEffect(refresh) {
-        val (pts, steps) = store.day(LocalDate.now())
-        val now = System.currentTimeMillis()
-        val d = MovementAnalysis.analyse(pts, steps, until = now)
-        day = d
-        // Plan blocks meant for sitting and focusing (classes, study, English) — what really happened then.
-        val today = LocalDate.now()
+    LaunchedEffect(refresh, date) {
+        val (pts, steps) = store.day(date)
+        val today = date
         val zone = ZoneId.systemDefault()
+        // A past day is analysed to its end, today up to now.
+        val now = if (date == LocalDate.now()) System.currentTimeMillis() else date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
+        val d = MovementAnalysis.analyse(pts, steps, until = if (pts.isEmpty() && steps.isEmpty()) null else now)
+        day = d
+        track = MovementAnalysis.clean(pts)
+        // Plan blocks meant for sitting and focusing (classes, study, English) — what really happened then.
         val items = runCatching { PlanStore(context).let { ps -> ps.load()?.let { ps.itemsOn(it, today) } } }.getOrNull().orEmpty()
         val focus = items.filter { it.kind == BlockKind.CLASS || it.kind == BlockKind.STUDY || it.kind?.english == true }
             .map { Triple(it.title, today.atTime(it.start).atZone(zone).toInstant().toEpochMilli(), minOf(now, today.atTime(it.end).atZone(zone).toInstant().toEpochMilli())) }
         checks = if (pts.isEmpty() && steps.isEmpty()) emptyList() else PlanMoveCheck.check(d, steps, focus)
+    }
+    LaunchedEffect(refresh / 10, date) {
+        val end = if (date.isAfter(LocalDate.now().minusDays(6))) LocalDate.now() else date.plusDays(3)
+        week = (6 downTo 0).map { end.minusDays(it.toLong()) }.map { dd ->
+            val (p, st) = store.day(dd)
+            val a = MovementAnalysis.analyse(p, st)
+            WeekDay(dd, a.steps, a.meters, a.inactiveMinutes)
+        }
     }
     // Fresh numbers while the screen is open.
     LaunchedEffect(Unit) { while (true) { delay(60_000); refresh++ } }
@@ -111,7 +132,7 @@ fun MoveRoute() {
     ) {
         Text(text = "📍 Harakat", color = colors.text, style = OnIkkiType.screenTitle)
 
-        if (!hasLocation || !hasSteps || !hasBackground) Card {
+        if (!hasLocation || !hasSteps || !hasBackground) MoveCard {
             Text(text = "RUXSATLAR", color = colors.warmAccent, style = OnIkkiType.kicker)
             Text(
                 text = "Kun bo'yi yozish uchun joylashuv (\"doim\"), jismoniy faollik (qadamlar) ruxsati kerak. Ma'lumot faqat telefoningizda qoladi.",
@@ -141,7 +162,20 @@ fun MoveRoute() {
             )
         }
 
-        Card {
+        DayPicker(date, onChange = { date = it })
+        MoveMap(
+            json = day?.let { mapJson(it, track, places) } ?: "{\"track\":[],\"moves\":[],\"stays\":[]}",
+            onStay = { i -> day?.stays?.getOrNull(i)?.let { st -> naming = Places.totals(listOf(st), places).firstOrNull() } },
+            modifier = Modifier.fillMaxWidth().height(340.dp).clip(RoundedCornerShape(18.dp))
+        )
+        MapLegend()
+        day?.let { d -> Stats(d, isToday = date == LocalDate.now()) }
+
+        if (checks.isNotEmpty()) PlanChecks(checks)
+        day?.let { d -> PlacesCard(Places.totals(d.stays, places), onName = { naming = it }) }
+        day?.let { d -> Timeline(d, places) }
+        if (week.isNotEmpty()) WeekCard(week, date, onPick = { date = it })
+        MoveCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(text = "Kunlik kuzatish", color = colors.text, fontSize = 15.sp, fontFamily = OnIkkiFontFamily)
@@ -160,32 +194,73 @@ fun MoveRoute() {
             }
         }
 
-        day?.let { d -> Stats(d) }
-
-        Card {
+        MoveCard {
             Text(text = "🪑 HARAKATSIZLIK ESLATMASI", color = colors.accent, style = OnIkkiType.kicker)
             Text(text = "Shuncha vaqt yurmasangiz, \"Turing, 5 daqiqa yuring\" deb eslatadi (07:00–23:00).", color = colors.text.muted(0.6f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(0, 30, 45, 60, 90, 120).forEach { m ->
-                    FilterChip(selected = sit == m, onClick = { sit = m; store.setSitReminder(m) }, label = { Text(if (m == 0) "O'chiq" else dur(m.toLong())) })
+                    FilterChip(selected = sit == m, onClick = { sit = m; store.setSitReminder(m) }, label = { Text(if (m == 0) "O'chiq" else durText(m.toLong())) })
                 }
             }
         }
 
-        if (checks.isNotEmpty()) PlanChecks(checks)
-        day?.let { d -> Timeline(d) }
         Text(
-            text = "Xarita (yurgan yo'llaringiz va joylar) keyingi bosqichda qo'shiladi.",
+            text = "Ma'lumot faqat telefoningizda saqlanadi (oxirgi 120 kun). Xarita: OpenFreeMap.",
             color = colors.text.muted(0.45f),
             fontSize = 11.sp,
             fontFamily = OnIkkiFontFamily,
             modifier = Modifier.padding(bottom = 16.dp).clickable { refresh++ }
         )
     }
+
+    naming?.let { t ->
+        NamePlaceSheet(
+            current = t.place,
+            onSave = { name ->
+                val list = places.filter { it != t.place } + Place(name, t.place?.lat ?: t.lat, t.place?.lon ?: t.lon)
+                places = list; store.setPlaces(list); naming = null
+            },
+            onForget = { val list = places.filter { it != t.place }; places = list; store.setPlaces(list); naming = null },
+            onDismiss = { naming = null }
+        )
+    }
 }
 
 @Composable
-private fun Card(content: @Composable () -> Unit) {
+private fun DayPicker(date: LocalDate, onChange: (LocalDate) -> Unit) {
+    val colors = LocalOnIkkiColors.current
+    val today = LocalDate.now()
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { onChange(date.minusDays(1)) }, enabled = date.isAfter(today.minusDays(120))) { Text("‹", color = colors.text, fontSize = 26.sp) }
+        Text(
+            text = when (date) {
+                today -> "Bugun"
+                today.minusDays(1) -> "Kecha"
+                else -> "${date.dayOfMonth} ${com.onikki.app.ui.util.monthNameUz(date.monthValue)}, ${com.onikki.app.ui.util.weekdayNameUz(date.dayOfWeek)}"
+            },
+            color = colors.text,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = OnIkkiFontFamily,
+            modifier = Modifier.weight(1f).clickable { onChange(today) },
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        IconButton(onClick = { onChange(date.plusDays(1)) }, enabled = date.isBefore(today)) { Text("›", color = if (date.isBefore(today)) colors.text else colors.text.muted(0.25f), fontSize = 26.sp) }
+    }
+}
+
+@Composable
+private fun MapLegend() {
+    val colors = LocalOnIkkiColors.current
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        listOf("🟢 piyoda", "🟠 tez", "🔵 transport", "🏷 joy · vaqt").forEach {
+            Text(text = it, color = colors.text.muted(0.6f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
+        }
+    }
+}
+
+@Composable
+internal fun MoveCard(content: @Composable () -> Unit) {
     val colors = LocalOnIkkiColors.current
     Column(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.surface).padding(14.dp),
@@ -194,21 +269,21 @@ private fun Card(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Stats(d: MoveDay) {
+private fun Stats(d: MoveDay, isToday: Boolean) {
     val colors = LocalOnIkkiColors.current
-    Card {
-        Text(text = "BUGUN", color = colors.accent, style = OnIkkiType.kicker)
+    MoveCard {
+        Text(text = if (isToday) "BUGUN" else "SHU KUNI", color = colors.accent, style = OnIkkiType.kicker)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Tile("👣 Qadam", "%,d".format(d.steps).replace(',', ' '), Modifier.weight(1f))
             Tile("📏 Masofa", "%.1f km".format(d.meters / 1000), Modifier.weight(1f))
-            Tile("🏃 Faol", dur(d.activeMinutes.toLong()), Modifier.weight(1f))
+            Tile("🏃 Faol", durText(d.activeMinutes.toLong()), Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tile("🪑 Harakatsiz", dur(d.inactiveMinutes), Modifier.weight(1f))
-            Tile("⏳ Eng uzun", dur(d.longestInactive), Modifier.weight(1f))
+            Tile("🪑 Harakatsiz", durText(d.inactiveMinutes), Modifier.weight(1f))
+            Tile("⏳ Eng uzun", durText(d.longestInactive), Modifier.weight(1f))
             Tile("⚡ Maks tezlik", "%.0f km/s".format(d.maxKmh), Modifier.weight(1f))
         }
-        if (d.longestInactive >= 120) Text(text = "Bugun ${dur(d.longestInactive)} uzluksiz o'tirdingiz — har soatda bir oz yurish sog'liq uchun muhim.", color = colors.warmAccent, fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
+        if (d.longestInactive >= 120) Text(text = "${if (isToday) "Bugun" else "Shu kuni"} ${durText(d.longestInactive)} uzluksiz o'tirdingiz — har soatda bir oz yurish sog'liq uchun muhim.", color = colors.warmAccent, fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
     }
 }
 
@@ -223,17 +298,17 @@ private fun Tile(label: String, value: String, modifier: Modifier) {
 
 /** Places and trips of the day in time order. */
 @Composable
-private fun Timeline(d: MoveDay) {
+private fun Timeline(d: MoveDay, places: List<Place>) {
     val colors = LocalOnIkkiColors.current
-    val rows = (d.stays.map { s -> Triple(s.start, s.end, "📍 Bir joyda · ${dur(s.minutes)}" + (if (s.steps > 0) " · ${s.steps} qadam" else "")) } +
+    val rows = (d.stays.map { s -> Triple(s.start, s.end, "📍 ${Places.at(s.lat, s.lon, places)?.name ?: "Bir joyda"} · ${durText(s.minutes)}" + (if (s.steps > 0) " · ${s.steps} qadam" else "")) } +
         d.moves.map { m -> Triple(m.start, m.end, "${m.mode.icon} ${m.mode.label} · ${"%.1f".format(m.meters / 1000)} km · ${"%.0f".format(m.avgKmh)} km/s" + (if (m.steps > 0) " · ${m.steps} qadam" else "")) })
         .sortedBy { it.first }
-    Card {
+    MoveCard {
         Text(text = "KUN VAQT CHIZIG'I", color = colors.text.muted(0.55f), style = OnIkkiType.kicker)
         if (rows.isEmpty()) Text(text = "Hali yetarli ma'lumot yo'q — kuzatish yoqilgach, bir necha soatda chiqadi.", color = colors.text.muted(0.5f), fontSize = 13.sp, fontFamily = OnIkkiFontFamily)
         rows.forEach { (start, end, text) ->
             Row {
-                Text(text = "${hm(start)}–${hm(end)}", color = colors.text.muted(0.55f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily, modifier = Modifier.width(92.dp))
+                Text(text = "${hmText(start)}–${hmText(end)}", color = colors.text.muted(0.55f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily, modifier = Modifier.width(92.dp))
                 Text(text = text, color = colors.text, fontSize = 13.sp, fontFamily = OnIkkiFontFamily)
             }
         }
@@ -244,7 +319,7 @@ private fun Timeline(d: MoveDay) {
 @Composable
 private fun PlanChecks(checks: List<BlockCheck>) {
     val colors = LocalOnIkkiColors.current
-    Card {
+    MoveCard {
         Text(text = "📋 REJA BILAN SOLISHTIRISH", color = colors.accent, style = OnIkkiType.kicker)
         val off = checks.count { it.moving }
         Text(
@@ -255,7 +330,7 @@ private fun PlanChecks(checks: List<BlockCheck>) {
         )
         checks.forEach { c ->
             Row {
-                Text(text = "${hm(c.start)}–${hm(c.end)}", color = colors.text.muted(0.55f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily, modifier = Modifier.width(92.dp))
+                Text(text = "${hmText(c.start)}–${hmText(c.end)}", color = colors.text.muted(0.55f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily, modifier = Modifier.width(92.dp))
                 Column {
                     Text(text = (if (c.moving) "⚠️ " else "✅ ") + c.title, color = colors.text, fontSize = 13.sp, fontFamily = OnIkkiFontFamily)
                     if (c.moving) {

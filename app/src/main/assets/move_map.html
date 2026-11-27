@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="maplibre/maplibre-gl.css">
+<script src="maplibre/maplibre-gl.js"></script>
+<style>
+  html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #e9e5dc; font-family: sans-serif; }
+  #msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #666; font-size: 14px; text-align: center; padding: 20px; pointer-events: none; }
+  .stay { background: #fff; border: 2px solid #c0392b; border-radius: 14px; padding: 2px 7px; font-size: 11px; font-weight: bold; color: #222; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  .stay.named { border-color: #2c3e50; background: #fdf6e3; }
+  .maplibregl-popup-content { font-size: 12px; padding: 8px 10px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="msg">Xarita yuklanmoqda…</div>
+<script>
+  // Data comes from the app: show({ track: [[lon,lat]…], moves: [{mode, path}], stays: [{lon,lat,label,info,named}] }).
+  var map = null, ready = false, pending = null, markers = [];
+  var COLORS = { WALK: '#27ae60', FAST: '#e67e22', VEHICLE: '#2980b9' };
+  var msg = document.getElementById('msg');
+
+  function init() {
+    if (typeof maplibregl === 'undefined') { msg.textContent = "Xarita uchun internet kerak"; return; }
+    map = new maplibregl.Map({
+      container: 'map',
+      style: 'https://tiles.openfreemap.org/styles/liberty',
+      center: [69.24, 41.31], zoom: 11, attributionControl: { compact: true }
+    });
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    map.on('load', function () { ready = true; msg.style.display = 'none'; if (pending) draw(pending); });
+    map.on('error', function () { if (!ready) msg.textContent = "Xarita yuklanmadi — internetni tekshiring"; });
+  }
+
+  function show(data) { pending = data; if (ready) draw(data); }
+
+  function source(id, geo) {
+    if (map.getSource(id)) map.getSource(id).setData(geo); else map.addSource(id, { type: 'geojson', data: geo });
+  }
+
+  function draw(d) {
+    markers.forEach(function (m) { m.remove(); }); markers = [];
+    source('track', { type: 'Feature', geometry: { type: 'LineString', coordinates: d.track.length > 1 ? d.track : [] } });
+    source('moves', { type: 'FeatureCollection', features: d.moves.map(function (m) {
+      return { type: 'Feature', properties: { color: COLORS[m.mode] || '#555' }, geometry: { type: 'LineString', coordinates: m.path } };
+    }) });
+    if (!map.getLayer('track')) {
+      map.addLayer({ id: 'track', type: 'line', source: 'track', paint: { 'line-color': '#7f8c8d', 'line-width': 2, 'line-opacity': 0.5, 'line-dasharray': [2, 2] } });
+      map.addLayer({ id: 'moves-casing', type: 'line', source: 'moves', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 7 } });
+      map.addLayer({ id: 'moves', type: 'line', source: 'moves', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 4 } });
+    }
+    d.stays.forEach(function (s, i) {
+      var el = document.createElement('div');
+      el.className = 'stay' + (s.named ? ' named' : '');
+      el.textContent = s.label;
+      var popup = new maplibregl.Popup({ offset: 14 }).setText(s.info);
+      el.addEventListener('click', function () { if (window.Android) Android.stay(i); });
+      markers.push(new maplibregl.Marker({ element: el }).setLngLat([s.lon, s.lat]).setPopup(popup).addTo(map));
+    });
+    var all = d.track.slice();
+    d.stays.forEach(function (s) { all.push([s.lon, s.lat]); });
+    if (all.length === 0) { msg.style.display = 'flex'; msg.textContent = "Bu kun uchun yozuv yo'q"; return; }
+    msg.style.display = 'none';
+    var b = new maplibregl.LngLatBounds(all[0], all[0]);
+    all.forEach(function (c) { b.extend(c); });
+    map.fitBounds(b, { padding: 40, maxZoom: 16, duration: 0 });
+  }
+
+  init();
+</script>
+</body>
+</html>

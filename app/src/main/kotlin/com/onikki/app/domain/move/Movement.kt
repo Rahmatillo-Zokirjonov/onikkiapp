@@ -240,3 +240,37 @@ object PlanMoveCheck {
         }
     }
 }
+
+/** A place the user named ("Uy", "Universitet"…). */
+data class Place(val name: String, val lat: Double, val lon: Double)
+
+/** Time spent at one place over the day (a named place, or a spot visited without a name). */
+data class PlaceTotal(val place: Place?, val lat: Double, val lon: Double, val minutes: Long, val visits: Int)
+
+object Places {
+    /** A stay this close to a named place is at that place. */
+    const val RADIUS = 150.0
+
+    fun at(lat: Double, lon: Double, places: List<Place>): Place? =
+        places.map { it to MovementAnalysis.meters(lat, lon, it.lat, it.lon) }.filter { it.second <= RADIUS }.minByOrNull { it.second }?.first
+
+    /** Stays grouped by place (unnamed stays near each other count as one spot), longest first. */
+    fun totals(stays: List<Stay>, places: List<Place>): List<PlaceTotal> {
+        val groups = ArrayList<Triple<Place?, Pair<Double, Double>, MutableList<Stay>>>()
+        stays.forEach { s ->
+            val named = at(s.lat, s.lon, places)
+            val g = groups.firstOrNull { (p, c, _) ->
+                if (named != null) p == named else p == null && MovementAnalysis.meters(s.lat, s.lon, c.first, c.second) <= RADIUS
+            }
+            if (g != null) g.third += s else groups += Triple(named, (named?.lat ?: s.lat) to (named?.lon ?: s.lon), mutableListOf(s))
+        }
+        return groups.map { (p, c, list) -> PlaceTotal(p, c.first, c.second, list.sumOf { it.minutes }, list.size) }.sortedByDescending { it.minutes }
+    }
+
+    fun encode(places: List<Place>): String = places.joinToString("\n") { "${it.name.replace('\t', ' ').replace('\n', ' ')}\t${it.lat}\t${it.lon}" }
+
+    fun decode(text: String): List<Place> = text.lineSequence().mapNotNull { line ->
+        val f = line.split('\t')
+        if (f.size < 3 || f[0].isBlank()) null else runCatching { Place(f[0], f[1].toDouble(), f[2].toDouble()) }.getOrNull()
+    }.toList()
+}
