@@ -33,6 +33,7 @@ private const val ROUTE_ASSISTANT = "assistant"
 private const val ROUTE_LEARN = "learn"
 private const val ROUTE_WORD_CHAIN = "word_chain"
 private const val ROUTE_TODAY_PLAN = "today_plan"
+private const val ROUTE_REMINDERS = "reminders"
 
 private fun OnIkkiTab.route(): String = name.lowercase()
 
@@ -98,6 +99,7 @@ fun OnIkkiNavHost(navController: NavHostController = rememberNavController()) {
                         onNavigateToLearn = { navController.navigate(ROUTE_LEARN) },
                         onNavigateToWordChain = { navController.navigate(ROUTE_WORD_CHAIN) },
                         onNavigateToTodayPlan = { navController.navigate(ROUTE_TODAY_PLAN) },
+                        onNavigateToReminders = { navController.navigate(ROUTE_REMINDERS) },
                         onNavigateToTab = navigateToTab
                     )
                 }
@@ -108,6 +110,7 @@ fun OnIkkiNavHost(navController: NavHostController = rememberNavController()) {
                 composable(ROUTE_DAY_REVIEW) { DayReviewRoute(onBack = { navController.popBackStack() }) }
                 composable(ROUTE_ASSISTANT) { AssistantRoute(onBack = { navController.popBackStack() }) }
                 composable(ROUTE_WORD_CHAIN) { com.onikki.app.ui.learn.WordChainRoute(onBack = { navController.popBackStack() }) }
+                composable(ROUTE_REMINDERS) { com.onikki.app.ui.reminders.RemindersRoute(onBack = { navController.popBackStack() }) }
                 composable(ROUTE_TODAY_PLAN) {
                     com.onikki.app.ui.plan.TodayPlanRoute(
                         onBack = { navController.popBackStack() },

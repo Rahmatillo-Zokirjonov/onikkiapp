@@ -118,6 +118,36 @@ object DayAdjust {
         }
     }
 
+
+    /** Exchanges the times of [a] and [b]: each starts where the other did, keeping its own length. */
+    fun swap(changes: DayChanges, a: PlanItem, b: PlanItem): DayChanges = place(place(changes, a, b.start), b, a.start)
+
+    private fun place(c: DayChanges, item: PlanItem, start: LocalTime): DayChanges {
+        val end = start.plusMinutes(item.minutes).let { if (!it.isAfter(start)) LocalTime.MAX else it }
+        val extra = item.extra
+        return if (extra != null) c.copy(extras = c.extras.map { if (it.id == extra.id) it.copy(start = start, end = end) else it })
+        else c.copy(moves = c.moves + (item.key to (start to end)))
+    }
+
+    /** Takes [item] off its day: a plan block is left out, an extra task removed. */
+    fun takeOut(c: DayChanges, item: PlanItem): DayChanges {
+        val extra = item.extra
+        return if (extra != null) c.copy(extras = c.extras.filter { it.id != extra.id })
+        else c.copy(skipped = c.skipped + item.key, moves = c.moves - item.key)
+    }
+
+    /** Puts [item] on another day at [slot], as a task of that day. */
+    fun putIn(c: DayChanges, item: PlanItem, slot: Pair<LocalTime, LocalTime>, id: String, level: NotifyLevel): DayChanges =
+        c.copy(extras = c.extras + ExtraTask(id, item.title, slot.first, slot.second, level))
+
+    /** Every free time of a day where [minutes] fit (from [after] on), earliest first. */
+    fun freeSlots(day: List<PlanItem>, minutes: Long, after: LocalTime? = null): List<Pair<LocalTime, LocalTime>> =
+        day.filter { it.free }.mapNotNull { f ->
+            val s = if (after != null && after.isAfter(f.start)) after else f.start
+            val e = s.plusMinutes(minutes)
+            if (e.isAfter(s) && !e.isAfter(f.end)) s to e else null
+        }
+
     /** The earliest free time from [after] that fits [minutes], avoiding [taken]. */
     fun suggest(day: List<PlanItem>, minutes: Long, after: LocalTime, taken: List<Pair<LocalTime, LocalTime>> = emptyList()): Pair<LocalTime, LocalTime>? {
         day.filter { it.free }.forEach { f ->

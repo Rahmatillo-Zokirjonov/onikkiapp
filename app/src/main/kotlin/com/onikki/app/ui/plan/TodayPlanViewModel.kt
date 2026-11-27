@@ -302,6 +302,64 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    // ------------------------------------------------------------ Bosh sahifa: cards
+
+    /** Reads the plan again (it may have been edited on another screen) and shows today. */
+    fun reload() {
+        viewModelScope.launch {
+            val plan = store.load()
+            _state.update { it.copy(plan = plan) }
+            show(LocalDate.now())
+        }
+    }
+
+    /** Two cards exchange their times (drag one onto the other, or "⇄ Almashtirish"). */
+    fun swap(a: PlanItem, b: PlanItem) {
+        if (a.key == b.key) return
+        applyChanges(DayAdjust.swap(_state.value.changes, a, b))
+    }
+
+    /** The free times of [date] that fit [minutes] (from now on if it's today). */
+    fun freeSlots(date: LocalDate, minutes: Long, onReady: (List<Pair<LocalTime, LocalTime>>) -> Unit) {
+        val plan = _state.value.plan ?: return onReady(emptyList())
+        viewModelScope.launch {
+            val items = store.itemsOn(plan, date)
+            onReady(DayAdjust.freeSlots(items, minutes, if (date == LocalDate.now()) LocalTime.now() else null))
+        }
+    }
+
+    /** Moves [item] from the shown day to [date] at [slot]. */
+    fun moveToDay(item: PlanItem, date: LocalDate, slot: Pair<LocalTime, LocalTime>) {
+        val s = _state.value
+        if (date == s.date) {
+            // Same day: only the time changes.
+            val extra = item.extra
+            applyChanges(
+                if (extra != null) s.changes.copy(extras = s.changes.extras.map { if (it.id == extra.id) it.copy(start = slot.first, end = slot.second) else it })
+                else s.changes.copy(moves = s.changes.moves + (item.key to slot))
+            )
+            return
+        }
+        val level = store.level(s.date, item).takeIf { it != NotifyLevel.OFF } ?: NotifyLevel.NORMAL
+        viewModelScope.launch {
+            val target = store.dayChanges(date)
+            store.saveDayChanges(date, DayAdjust.putIn(target, item, slot, System.currentTimeMillis().toString(36), level))
+            applyChanges(DayAdjust.takeOut(s.changes, item))
+        }
+    }
+
+    /** Edits an extra (unplanned) task: name and time. */
+    fun editExtra(item: PlanItem, title: String, startText: String, endText: String): String? {
+        val extra = item.extra ?: return null
+        val start = StudyPlanParser.timeRange(startText)?.first ?: return "Boshlanish vaqtini 14:30 kabi yozing"
+        val end = StudyPlanParser.timeRange(endText)?.first ?: return "Tugash vaqtini 15:30 kabi yozing"
+        if (title.isBlank()) return "Nomini yozing"
+        if (!end.isAfter(start)) return "Tugash vaqti boshlanishdan keyin bo'lsin"
+        val c = _state.value.changes
+        applyChanges(c.copy(extras = c.extras.map { if (it.id == extra.id) it.copy(title = title.trim(), start = start, end = end) else it }))
+        return null
+    }
+
     // ------------------------------------------------------------ preparing ahead
 
     /** How many days of the shown week already have their material (words + pack). */

@@ -86,6 +86,7 @@ fun HomeRoute(
     onNavigateToLearn: () -> Unit = {},
     onNavigateToWordChain: () -> Unit = {},
     onNavigateToTodayPlan: () -> Unit = {},
+    onNavigateToReminders: () -> Unit = {},
     onNavigateToTab: (OnIkkiTab) -> Unit = {}
 ) {
     val app = LocalContext.current.applicationContext as OnIkkiApplication
@@ -108,6 +109,7 @@ fun HomeRoute(
         onOpenLearn = onNavigateToLearn,
         onOpenWordChain = onNavigateToWordChain,
         onOpenTodayPlan = onNavigateToTodayPlan,
+        onOpenReminders = onNavigateToReminders,
         onOpenGoal = { id ->
             GoalDeepLink.request(id)
             onNavigateToTab(OnIkkiTab.PLAN)
@@ -138,23 +140,26 @@ fun HomeScreen(
     onOpenLearn: () -> Unit,
     onOpenWordChain: () -> Unit = {},
     onOpenTodayPlan: () -> Unit = {},
+    onOpenReminders: () -> Unit = {},
     onOpenGoal: (Long) -> Unit,
     onOpenTab: (OnIkkiTab) -> Unit,
     onEditName: () -> Unit
 ) {
     val colors = LocalOnIkkiColors.current
+    androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp)
-            .padding(top = 14.dp, bottom = 16.dp),
+            .padding(top = 14.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         GreetingHeader(name = state.name, now = state.now, onEditName = onEditName)
         NextPrayerCard(state)
-        com.onikki.app.ui.plan.StudyDayCard(onClick = onOpenTodayPlan)
+        // The day from the plan, page by page (with "🔥 Shoshilinch va muhim" above it).
+        com.onikki.app.ui.plan.HomeDayCard(onOpenFull = onOpenTodayPlan, overdueTasks = state.overdueCount)
         ModuleTiles(state, onOpenTab = onOpenTab)
         AttentionCard(
             overdueCount = state.overdueCount,
@@ -167,13 +172,18 @@ fun HomeScreen(
         if (state.homework.isNotEmpty()) {
             HomeworkHomeCard(state.homework, state.now, onClick = { TimetableDeepLink.request(TimetableDeepLink.Target.HOMEWORK); onOpenTab(OnIkkiTab.PLAN) })
         }
-        MainGoalCard(state, onOpen = onOpenGoal)
+        // "Katta maqsad" lives in Reja → Maqsadlar now, not on Bosh sahifa.
         WordChainCard(onClick = onOpenWordChain)
         LearnEntryCard(onClick = onOpenLearn)
         TodayPlanSection(state, onToggleTask = onToggleTask, onOpenPlan = { onOpenTab(OnIkkiTab.PLAN) })
         HabitsSection(habits = state.habits, onTapHabit = onTapHabit, onOpenAll = { onOpenTab(OnIkkiTab.PLAN) })
         AssistantEntryRow(onClick = onOpenAssistant)
         DayReviewEntryRow(review = state.review, now = state.now, onClick = onOpenDayReview)
+    }
+    com.onikki.app.ui.reminders.FloatingRemindersButton(
+        onClick = onOpenReminders,
+        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(end = 18.dp, bottom = 18.dp)
+    )
     }
 }
 
