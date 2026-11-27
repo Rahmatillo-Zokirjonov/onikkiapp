@@ -59,14 +59,33 @@ internal fun WeekEditorScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, 
     var adding by rememberSaveable { mutableStateOf(false) }
     var copying by rememberSaveable { mutableStateOf(false) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
+    var grid by rememberSaveable { mutableStateOf(true) }
+    var addAt by remember { mutableStateOf<java.time.LocalTime?>(null) }
     val plan = s.plan ?: WeekEdit.EMPTY
     val blocks = WeekEdit.blocksOf(plan, day)
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().background(colors.background),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 32.dp),
+    Column(modifier = Modifier.fillMaxSize().background(colors.background)) {
+    Column(modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SubScreenHeader(title = "🗓 Haftalik reja", onBack = onBack)
+        ViewSwitch(grid, onChange = { grid = it })
+        s.message?.takeIf { it.startsWith("✓") }?.let { m ->
+            Text(text = m, color = colors.accent, fontSize = 12.sp, fontFamily = OnIkkiFontFamily, maxLines = 1, modifier = Modifier.clickable(onClick = viewModel::dismissMessage))
+        }
+        if (grid) Text(
+            text = "Bosing — tahrirlash · bosib turib suring — boshqa kun / vaqtga · pastki chiziqni torting — cho'zish · bo'sh joyni bosing — qo'shish",
+            color = colors.text.muted(0.5f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily
+        )
+    }
+    if (grid) WeekGrid(
+        plan = plan,
+        onEdit = { b -> day = b.day; editing = b },
+        onAdd = { d, t -> day = d; addAt = t; adding = true },
+        onChange = viewModel::changeRoutineBlock,
+        modifier = Modifier.weight(1f).padding(start = 4.dp, end = 8.dp, top = 8.dp)
+    ) else LazyColumn(
+        modifier = Modifier.weight(1f),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item { SubScreenHeader(title = "🗓 Haftalik reja", onBack = onBack) }
         item {
             Text(
                 text = "Har hafta takrorlanadigan kun tartibi. Kunni tanlang, ish qo'shing yoki tahrirlang; tayyor kunni boshqa kunlarga nusxalang. Excel'dan yuklangan reja ham shu yerda o'zgaradi.",
@@ -115,22 +134,24 @@ internal fun WeekEditorScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, 
             }
         }
     }
+    }
     if (adding || editing != null) RoutineBlockSheet(
         day = day,
         old = editing,
-        onDismiss = { adding = false; editing = null },
-        onSave = { t, st, en, cat -> viewModel.saveRoutineBlock(editing, day, t, st, en, cat).also { if (it == null) { adding = false; editing = null } } },
+        startAt = addAt,
+        onDismiss = { adding = false; editing = null; addAt = null },
+        onSave = { t, st, en, cat -> viewModel.saveRoutineBlock(editing, day, t, st, en, cat).also { if (it == null) { adding = false; editing = null; addAt = null } } },
         onDelete = { editing?.let(viewModel::deleteRoutineBlock); editing = null }
     )
     if (copying) CopyDaySheet(day, onDismiss = { copying = false }) { to, replace -> viewModel.copyDay(day, to, replace); copying = false }
 }
 
 @Composable
-private fun RoutineBlockSheet(day: DayOfWeek, old: RoutineBlock?, onDismiss: () -> Unit, onSave: (String, String, String, String) -> String?, onDelete: () -> Unit) {
-    val key = old?.let { "${it.start}|${it.title}" } ?: "new"
+private fun RoutineBlockSheet(day: DayOfWeek, old: RoutineBlock?, startAt: java.time.LocalTime? = null, onDismiss: () -> Unit, onSave: (String, String, String, String) -> String?, onDelete: () -> Unit) {
+    val key = old?.let { "${it.start}|${it.title}" } ?: "new$startAt"
     var title by rememberSaveable(key) { mutableStateOf(old?.title.orEmpty()) }
-    var start by rememberSaveable(key) { mutableStateOf(old?.let { hhmm(it.start) } ?: "09:00") }
-    var end by rememberSaveable(key) { mutableStateOf(old?.let { hhmm(DayPack.endOf(it)) } ?: "10:00") }
+    var start by rememberSaveable(key) { mutableStateOf(old?.let { hhmm(it.start) } ?: startAt?.let(::hhmm) ?: "09:00") }
+    var end by rememberSaveable(key) { mutableStateOf(old?.let { hhmm(DayPack.endOf(it)) } ?: startAt?.plusMinutes(60)?.let(::hhmm) ?: "10:00") }
     var category by rememberSaveable(key) { mutableStateOf(old?.category ?: "O'qish") }
     var error by rememberSaveable(key) { mutableStateOf<String?>(null) }
     var confirmDelete by rememberSaveable(key) { mutableStateOf(false) }
@@ -198,5 +219,27 @@ private fun CopyDaySheet(from: DayOfWeek, onDismiss: () -> Unit, onCopy: (Set<Da
         )
         OnIkkiButton(text = "Nusxalash (${to.size} kun)", onClick = { if (to.isNotEmpty()) onCopy(to, replace) }, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
         if (to.isEmpty()) Text(text = "Kamida bitta kunni tanlang", color = colors.text.muted(0.45f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily, fontWeight = FontWeight.Normal)
+    }
+}
+
+/** 🗓 Jadval (timetable) or 📋 Ro'yxat (the list as before). */
+@Composable
+private fun ViewSwitch(grid: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = LocalOnIkkiColors.current
+    Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.surface).padding(3.dp)) {
+        listOf(true to "🗓 Jadval", false to "📋 Ro'yxat").forEach { (g, label) ->
+            val on = g == grid
+            Text(
+                text = label,
+                color = if (on) colors.accent else colors.text.muted(0.65f),
+                fontSize = 13.sp,
+                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                fontFamily = OnIkkiFontFamily,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                    .background(if (on) colors.accent.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
+                    .clickable { onChange(g) }.padding(vertical = 8.dp)
+            )
+        }
     }
 }

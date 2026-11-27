@@ -511,6 +511,15 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
         return null
     }
 
+    /** Timetable: a block dragged to another day / time or stretched. */
+    fun changeRoutineBlock(old: RoutineBlock, new: RoutineBlock) {
+        val plan = _state.value.plan ?: return
+        savePlanAndRefresh(com.onikki.app.domain.plan.WeekGridMath.replace(plan, old, new))
+        _state.update { it.copy(message = "✓ ${new.title.take(30)} → ${com.onikki.app.ui.util.weekdayNameUz(new.day)} ${hhmmOf(new.start)}–${hhmmOf(com.onikki.app.domain.plan.DayPack.endOf(new))}") }
+    }
+
+    private fun hhmmOf(t: LocalTime) = "%02d:%02d".format(t.hour, t.minute)
+
     fun deleteRoutineBlock(b: RoutineBlock) {
         val plan = _state.value.plan ?: return
         savePlanAndRefresh(DayPack.withBlock(plan, b, null))
