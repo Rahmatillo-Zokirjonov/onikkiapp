@@ -30,6 +30,14 @@ class OnIkkiApplication : Application() {
         keepRemindersInSync()
         appScope.launch(Dispatchers.IO) {
             runCatching { com.onikki.app.data.repository.VocabSeeder.ensure(this@OnIkkiApplication, database) }
+            // Once: drop the transactions earlier versions made from refused payments ("OTKAZANO …").
+            runCatching {
+                val prefs = getSharedPreferences("migrations", MODE_PRIVATE)
+                if (!prefs.getBoolean("sms_declined_v1", false)) {
+                    com.onikki.app.domain.sms.BankSmsImporter(this@OnIkkiApplication).removeDeclined()
+                    prefs.edit().putBoolean("sms_declined_v1", true).apply()
+                }
+            }
             runCatching { com.onikki.app.data.repository.SheetSyncRepository(this@OnIkkiApplication, database).sync() }
             // The word widget picks from the words just seeded / learned.
             runCatching { com.onikki.app.ui.widget.WordWidget.refresh(this@OnIkkiApplication) }

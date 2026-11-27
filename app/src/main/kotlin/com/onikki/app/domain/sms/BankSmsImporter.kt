@@ -93,6 +93,21 @@ class BankSmsImporter(private val context: Context) {
     }
 
     /**
+     * Undoes transactions made from SMS that actually say the operation was refused (imported before the
+     * parser knew such wordings). Returns how many were removed; the SMS stay in the log as dismissed.
+     */
+    suspend fun removeDeclined(): Int {
+        val dao = db.smsImportDao()
+        var removed = 0
+        dao.observeByStatus(SmsImportStatus.IMPORTED).first().forEach { row ->
+            if (BankSmsParser.parse(row.body)?.isDeclined != true) return@forEach
+            row.transactionId?.let { id -> db.transactionDao().findById(id)?.let { db.transactionDao().delete(it); removed++ } }
+            dao.setStatus(row.hash, SmsImportStatus.DISMISSED, null)
+        }
+        return removed
+    }
+
+    /**
      * Past SMS already on the phone (needs READ_SMS). Dedupe makes it safe to run repeatedly; returns
      * how many transactions were created.
      */
