@@ -11,6 +11,10 @@ import com.onikki.app.data.repository.AiRepository
 import com.onikki.app.data.repository.LearnRepository
 import com.onikki.app.domain.notifications.ReminderScheduler
 import com.onikki.app.domain.plan.DayAdjust
+import com.onikki.app.domain.plan.DayPack
+import com.onikki.app.domain.plan.EnglishField
+import com.onikki.app.domain.plan.PackSection
+import com.onikki.app.domain.plan.RoutineBlock
 import com.onikki.app.domain.plan.DayBlock
 import com.onikki.app.domain.plan.DayChanges
 import com.onikki.app.domain.plan.Displaced
@@ -55,7 +59,14 @@ data class TodayPlanState(
     val writing: String = "",
     val feedback: String? = null,
     val checking: Boolean = false,
-    val writingError: String? = null
+    val writingError: String? = null,
+    // Prepared ahead (AI once, then kept and editable).
+    val pack: Map<PackSection, String> = emptyMap(),
+    /** (done, total) while preparing. */
+    val preparing: Pair<Int, Int>? = null,
+    val prepareError: String? = null,
+    val weekDays: Int = 0,
+    val weekReady: Int = 0
 ) {
     val isToday: Boolean get() = date == LocalDate.now()
     val current: PlanItem? get() = if (isToday) items.firstOrNull { it.isNow(now) && !it.free } ?: items.firstOrNull { it.isNow(now) } else null
@@ -79,6 +90,7 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
             val plan = store.load()
             _state.update { it.copy(loaded = true, plan = plan) }
             show(LocalDate.now())
+            countReady()
         }
         // The "now" marker moves on by itself.
         viewModelScope.launch {
@@ -110,7 +122,7 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             val changes = store.dayChanges(date)
-            _state.update { it.copy(words = store.dayWords(date)) }
+            _state.update { it.copy(words = store.dayWords(date), pack = store.pack(date)) }
             applyChanges(changes, save = false)
         }
     }
@@ -205,7 +217,10 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
         applyChanges(c.copy(skipped = c.skipped - key, moves = c.moves - key))
     }
 
-    fun shiftDay(days: Long) = show(_state.value.date.plusDays(days))
+    fun shiftDay(days: Long) {
+        show(_state.value.date.plusDays(days))
+        countReady()
+    }
 
     fun today() = show(LocalDate.now())
 
@@ -284,6 +299,175 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
                 AiOutcome.NoKey -> _state.update { it.copy(checking = false, writingError = NO_KEY) }
                 AiOutcome.Offline -> _state.update { it.copy(checking = false, writingError = "Internet kerak (matnni AI tekshiradi)") }
             }
+        }
+    }
+
+    // ------------------------------------------------------------ preparing ahead
+
+    /** How many days of the shown week already have their material (words + pack). */
+    private fun countReady() {
+        val s = _state.value
+        val plan = s.plan ?: return
+        viewModelScope.launch {
+            val days = DayPack.week(s.date).filter { plan.englishOn(it) != null }
+            val ready = days.count { d -> store.pack(d).isNotEmpty() && store.dayWords(d).isNotEmpty() }
+            _state.update { it.copy(weekDays = days.size, weekReady = ready) }
+        }
+    }
+
+    /**
+     * Prepares every day of the shown week that isn't ready yet: the 20 words and the day's pack, one
+     * request each, kept on the phone — after that the week opens offline and costs nothing more.
+     */
+    fun prepareWeek() {
+        val s = _state.value
+        val plan = s.plan ?: return
+        if (s.preparing != null) return
+        viewModelScope.launch {
+            val days = DayPack.week(s.date).filter { plan.englishOn(it) != null }
+            var error: String? = null
+            days.forEachIndexed { i, d ->
+                if (error != null) return@forEachIndexed
+                _state.update { it.copy(preparing = i to days.size, prepareError = null) }
+                error = prepareDay(d, plan.englishOn(d)!!)
+            }
+            _state.update { it.copy(preparing = null, prepareError = error) }
+            show(_state.value.date)
+            countReady()
+        }
+    }
+
+    /** Prepares the shown day only. */
+    fun prepareShownDay() {
+        val s = _state.value
+        val e = s.english ?: return
+        if (s.preparing != null) return
+        viewModelScope.launch {
+            _state.update { it.copy(preparing = 0 to 1, prepareError = null) }
+            val error = prepareDay(s.date, e)
+            _state.update { it.copy(preparing = null, prepareError = error) }
+            show(s.date)
+            countReady()
+        }
+    }
+
+    /** Words and pack for [date] if missing; returns an error to show, or null. */
+    private suspend fun prepareDay(date: LocalDate, e: EnglishDay): String? {
+        if (store.dayWords(date).isEmpty() && e.vocab.isNotBlank() && !e.vocab.lowercase().contains("yangi so'z yo'q")) {
+            val topic = e.vocab.substringBefore(" / ").replace(Regex("""—?\s*\d+\s*so'z"""), "").trim().ifBlank { "everyday life" }
+            when (val r = ai.writeTopicWords(topic, 20, db.vocabWordDao().getAll().map { it.english })) {
+                is AiOutcome.Ok -> {
+                    val words = r.value.take(20)
+                    store.saveDayWords(date, words)
+                    runCatching { learn.importWords(learn.createDeck(DAILY_DECK), words) }
+                }
+                else -> return failure(r)
+            }
+        }
+        if (store.pack(date).isEmpty()) {
+            when (val r = ai.preparePack(e)) {
+                is AiOutcome.Ok -> DayPack.parse(r.value).takeIf { it.isNotEmpty() }?.let { store.savePack(date, it) }
+                    ?: return "AI material tuza olmadi, qayta urinib ko'ring"
+                else -> return failure(r)
+            }
+        }
+        return null
+    }
+
+    private fun failure(r: AiOutcome<*>): String = when (r) {
+        is AiOutcome.Failed -> r.message
+        AiOutcome.NoKey -> NO_KEY
+        AiOutcome.Offline -> "Internet kerak (materialni AI tayyorlaydi)"
+        is AiOutcome.Ok -> ""
+    }
+
+    // ------------------------------------------------------------ editing
+
+    fun savePackSection(section: PackSection, text: String) {
+        val s = _state.value
+        val pack = if (text.isBlank()) s.pack - section else s.pack + (section to text.trim())
+        _state.update { it.copy(pack = pack) }
+        viewModelScope.launch { store.savePack(s.date, pack) }
+    }
+
+    /** Changes one field of the shown day's English programme (kept until the next Excel import). */
+    fun editEnglish(field: EnglishField, text: String) {
+        val s = _state.value
+        val plan = s.plan ?: return
+        val day = s.english ?: EnglishDay(s.date, 0, "", "", "", "", "", "")
+        val next = DayPack.withEnglish(plan, DayPack.withField(day, field, text.trim()))
+        _state.update { it.copy(plan = next, english = next.englishOn(s.date)) }
+        viewModelScope.launch { store.savePlan(next) }
+    }
+
+    /**
+     * Edits a plan block: [weekly] changes the routine for every week; otherwise only this date (a new
+     * title and/or a move).
+     */
+    fun editBlock(item: PlanItem, title: String, startText: String, endText: String, weekly: Boolean): String? {
+        val b = item.block ?: return null
+        val start = StudyPlanParser.timeRange(startText)?.first ?: return "Boshlanish vaqtini 14:30 kabi yozing"
+        val end = StudyPlanParser.timeRange(endText)?.first ?: return "Tugash vaqtini 15:30 kabi yozing"
+        if (title.isBlank()) return "Nomini yozing"
+        if (!end.isAfter(start)) return "Tugash vaqti boshlanishdan keyin bo'lsin"
+        val s = _state.value
+        if (weekly) {
+            val plan = s.plan ?: return null
+            val next = DayPack.withBlock(plan, b.block, b.block.copy(title = title.trim(), start = start, end = end))
+            _state.update { it.copy(plan = next) }
+            viewModelScope.launch {
+                store.savePlan(next)
+                show(s.date)
+                runCatching { ReminderScheduler(getApplication()).resync() }
+            }
+        } else {
+            val c = s.changes
+            val moves = if (start == b.start && end == b.end) c.moves - item.key else c.moves + (item.key to (start to end))
+            val titles = if (title.trim() == b.block.title) c.titles - item.key else c.titles + (item.key to title.trim())
+            applyChanges(c.copy(moves = moves, titles = titles))
+        }
+        return null
+    }
+
+    /** Takes a block out of the weekly routine. */
+    fun deleteBlockWeekly(item: PlanItem) {
+        val b = item.block ?: return
+        val plan = _state.value.plan ?: return
+        val next = DayPack.withBlock(plan, b.block, null)
+        _state.update { it.copy(plan = next) }
+        viewModelScope.launch {
+            store.savePlan(next)
+            show(_state.value.date)
+            runCatching { ReminderScheduler(getApplication()).resync() }
+        }
+    }
+
+    /** A new block every week on the shown weekday. */
+    fun addWeeklyBlock(title: String, startText: String, endText: String, category: String): String? {
+        val start = StudyPlanParser.timeRange(startText)?.first ?: return "Boshlanish vaqtini 14:30 kabi yozing"
+        val end = StudyPlanParser.timeRange(endText)?.first ?: return "Tugash vaqtini 15:30 kabi yozing"
+        if (title.isBlank()) return "Nomini yozing"
+        if (!end.isAfter(start)) return "Tugash vaqti boshlanishdan keyin bo'lsin"
+        val s = _state.value
+        val plan = s.plan ?: return null
+        val next = DayPack.withBlock(plan, null, RoutineBlock(s.date.dayOfWeek, start, end, title.trim(), category))
+        _state.update { it.copy(plan = next) }
+        viewModelScope.launch {
+            store.savePlan(next)
+            show(s.date)
+            runCatching { ReminderScheduler(getApplication()).resync() }
+        }
+        return null
+    }
+
+    /** The day's words after editing (kept, and added to "Kunlik lug'at"). */
+    fun saveWords(words: List<ImportedWord>) {
+        val s = _state.value
+        val clean = words.filter { it.english.isNotBlank() && it.uzbek.isNotBlank() }.distinctBy { it.english.trim().lowercase() }
+        _state.update { it.copy(words = clean) }
+        viewModelScope.launch {
+            store.saveDayWords(s.date, clean)
+            runCatching { learn.importWords(learn.createDeck(DAILY_DECK), clean) }
         }
     }
 

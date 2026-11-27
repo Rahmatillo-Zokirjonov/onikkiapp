@@ -45,6 +45,21 @@ class PlanStore(context: Context) {
 
     fun importedAt(): Long = prefs.getLong("imported_at", 0)
 
+    /** Keeps an edited plan (the user's changes stay until the next Excel import replaces them). */
+    suspend fun savePlan(plan: StudyPlan) = withContext(Dispatchers.IO) {
+        file.writeText(StudyPlanCodec.encode(plan))
+    }
+
+    /** The day's prepared material (AI-made once, then edited by the user). */
+    suspend fun pack(date: LocalDate): Map<com.onikki.app.domain.plan.PackSection, String> = withContext(Dispatchers.IO) {
+        val f = File(dir, "plan_pack_$date.txt")
+        if (f.exists()) com.onikki.app.domain.plan.DayPack.parse(f.readText()) else emptyMap()
+    }
+
+    suspend fun savePack(date: LocalDate, pack: Map<com.onikki.app.domain.plan.PackSection, String>) = withContext(Dispatchers.IO) {
+        File(dir, "plan_pack_$date.txt").writeText(com.onikki.app.domain.plan.DayPack.encode(pack))
+    }
+
     suspend fun dayWords(date: LocalDate): List<ImportedWord> = withContext(Dispatchers.IO) {
         val f = File(dir, "plan_vocab_$date.txt")
         if (f.exists()) VocabImport.parse(f.readText()) else emptyList()

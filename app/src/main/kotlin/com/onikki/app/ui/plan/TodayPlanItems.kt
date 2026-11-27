@@ -144,9 +144,16 @@ private fun ItemDetails(item: PlanItem, s: TodayPlanState, level: NotifyLevel, v
     val colors = LocalOnIkkiColors.current
     val context = LocalContext.current
     var noSlot by rememberSaveable(item.key) { mutableStateOf(false) }
+    var editing by rememberSaveable(item.key) { mutableStateOf(false) }
+    if (editing) BlockEditSheet(
+        item = item,
+        onDismiss = { editing = false },
+        onSave = { t, st, en, weekly -> viewModel.editBlock(item, t, st, en, weekly).also { if (it == null) editing = false } },
+        onDeleteWeekly = { viewModel.deleteBlockWeekly(item); editing = false }
+    )
     Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(text = "⏱ ${duration(item.minutes)}", color = colors.text.muted(0.5f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
-        item.block?.let { blk -> GuideContent(blk, item, s, onAction) }
+        item.block?.let { blk -> BlockContent(blk, item, s, viewModel, onAction) }
         if (!item.free) {
             SheetFieldLabel("Bildirishnoma (har hafta shu blok uchun)")
             LevelChips(level) { viewModel.setLevel(item, it) }
@@ -166,6 +173,7 @@ private fun ItemDetails(item: PlanItem, s: TodayPlanState, level: NotifyLevel, v
             if (!s.blockNotify) Text(text = "Reja bildirishnomalari hozir o'chiq (pastda yoqing)", color = colors.text.muted(0.5f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
             // The day changes: move to free time, leave out today, or back to the plan.
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                if (item.block != null) SmallAction("✎ Tahrirlash") { editing = true }
                 if (item.source == ItemSource.MOVED) {
                     SmallAction("↺ Asl vaqtiga") { viewModel.restore(item.key) }
                 } else if (item.source == ItemSource.PLAN) {
@@ -196,47 +204,6 @@ internal fun LevelChips(level: NotifyLevel, onPick: (NotifyLevel) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
         NotifyLevel.entries.forEach { l ->
             FilterChip(selected = level == l, onClick = { onPick(l) }, label = { Text("${l.icon} ${l.label}") })
-        }
-    }
-}
-
-/** A block's explanation: today's topic, the steps, links and what the app can open. */
-@Composable
-private fun GuideContent(blk: com.onikki.app.domain.plan.DayBlock, item: PlanItem, s: TodayPlanState, onAction: (GuideAction) -> Unit) {
-    val colors = LocalOnIkkiColors.current
-    val context = LocalContext.current
-    val guide = BlockGuide.explain(blk, s.english, s.plan?.tips.orEmpty())
-    if (item.source == ItemSource.MOVED) {
-        Text(text = "Rejada: ${span(blk.start, blk.end)} edi", color = colors.text.muted(0.5f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
-    }
-    if (guide.headline != blk.block.title) {
-        Text(text = guide.headline, color = kindColor(blk.block.kind), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = OnIkkiFontFamily)
-    }
-    guide.steps.forEachIndexed { i, step ->
-        Text(text = "${i + 1}. $step", color = colors.text, fontSize = 14.sp, fontFamily = OnIkkiFontFamily)
-    }
-    guide.links.forEach { (label, url) ->
-        Text(
-            text = "🔗 $label",
-            color = colors.accent,
-            fontSize = 14.sp,
-            fontFamily = OnIkkiFontFamily,
-            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }.padding(vertical = 4.dp)
-        )
-    }
-    if (GuideAction.VOCAB_AI in guide.actions && s.words.isNotEmpty()) {
-        Text(text = "Bugungi ${s.words.size} ta so'z (lug'atga qo'shildi):", color = colors.text.muted(0.6f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
-        Text(text = s.words.joinToString("\n") { "• ${it.english} — ${it.uzbek}" }, color = colors.text, fontSize = 14.sp, fontFamily = OnIkkiFontFamily)
-    }
-    s.wordsError?.takeIf { GuideAction.VOCAB_AI in guide.actions }?.let { Text(text = it, color = colors.warmAccent, fontSize = 13.sp, fontFamily = OnIkkiFontFamily) }
-    guide.actions.forEach { action ->
-        when {
-            // Once the words exist, the AI button gives way to the flashcards.
-            action == GuideAction.VOCAB_AI && s.words.isNotEmpty() -> Unit
-            action == GuideAction.VOCAB_AI -> OnIkkiButton(text = if (s.wordsLoading) "AI so'zlarni tuzyapti…" else action.label, onClick = { onAction(action) }, modifier = Modifier.fillMaxWidth())
-            else -> OnIkkiButton(text = action.label, onClick = { onAction(action) }, variant = OnIkkiButtonVariant.SECONDARY, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -304,13 +271,14 @@ internal fun BlockNotifyRow(on: Boolean, onChange: (Boolean) -> Unit) {
 
 /** "Kutilmagan ish": name, time and how loudly to remind. */
 @Composable
-internal fun ExtraSheet(s: TodayPlanState, onDismiss: () -> Unit, onSave: (String, String, String, NotifyLevel) -> String?) {
+internal fun ExtraSheet(s: TodayPlanState, onDismiss: () -> Unit, onSave: (String, String, String, NotifyLevel, Boolean) -> String?) {
     val start0 = LocalTime.now().let { t -> t.withMinute(0).withSecond(0).withNano(0).plusMinutes(((t.minute / 15) + 1) * 15L) }
     var title by rememberSaveable { mutableStateOf("") }
     var start by rememberSaveable { mutableStateOf(hhmm(start0)) }
     var end by rememberSaveable { mutableStateOf(hhmm(start0.plusMinutes(60))) }
     var level by rememberSaveable { mutableStateOf(NotifyLevel.IMPORTANT) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var weekly by rememberSaveable { mutableStateOf(false) }
     OnIkkiSheet(title = "Kutilmagan ish · ${s.date.dayOfMonth}-${com.onikki.app.ui.util.monthNameUz(s.date.monthValue)}", onDismiss = onDismiss) {
         SheetFieldLabel("Nima ish?")
         OutlinedTextField(value = title, onValueChange = { title = it.take(80) }, singleLine = true, placeholder = { Text("masalan: Dekanatga borish") }, modifier = Modifier.fillMaxWidth())
@@ -324,8 +292,15 @@ internal fun ExtraSheet(s: TodayPlanState, onDismiss: () -> Unit, onSave: (Strin
                 OutlinedTextField(value = end, onValueChange = { end = it.take(5) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
         }
-        SheetFieldLabel("Eslatish")
-        LevelChips(level) { level = it }
+        SheetFieldLabel("Qachon")
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = !weekly, onClick = { weekly = false }, label = { Text("Faqat shu kun") })
+            FilterChip(selected = weekly, onClick = { weekly = true }, label = { Text("Har hafta (${com.onikki.app.ui.util.weekdayNameUz(s.date.dayOfWeek).lowercase()})") })
+        }
+        if (!weekly) {
+            SheetFieldLabel("Eslatish")
+            LevelChips(level) { level = it }
+        }
         SheetErrorText(error)
         Text(
             text = "Agar bu vaqtda rejadagi ish bo'lsa, ilova uni bo'sh vaqtga ko'chirishni taklif qiladi yoki bugun qoldirasiz.",
@@ -333,6 +308,6 @@ internal fun ExtraSheet(s: TodayPlanState, onDismiss: () -> Unit, onSave: (Strin
             fontSize = 12.sp,
             fontFamily = OnIkkiFontFamily
         )
-        OnIkkiButton(text = "Qo'shish", onClick = { error = onSave(title, start, end, level) }, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
+        OnIkkiButton(text = "Qo'shish", onClick = { error = onSave(title, start, end, level, weekly) }, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
     }
 }

@@ -166,11 +166,12 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
             return@LazyColumn
         }
         item { DateRow(s, viewModel) }
+        item { WeekPrepareCard(s, viewModel) }
         if (s.pending.isNotEmpty()) item { ConflictCard(s.pending, viewModel) }
         if (s.isToday) item { NowCard(s) { open = it.key } }
         s.english?.let { e -> item { EnglishCard(e) } }
         item {
-            OnIkkiButton(text = "＋ Kutilmagan ish qo'shish", onClick = { adding = true }, variant = OnIkkiButtonVariant.SECONDARY, modifier = Modifier.fillMaxWidth())
+            OnIkkiButton(text = "＋ Ish qo'shish (bugun yoki har hafta)", onClick = { adding = true }, variant = OnIkkiButtonVariant.SECONDARY, modifier = Modifier.fillMaxWidth())
         }
         if (s.items.isEmpty() && s.plan != null) {
             item { Text(text = "Bu kunga reja yo'q", color = colors.text.muted(0.5f), fontSize = 14.sp, fontFamily = OnIkkiFontFamily) }
@@ -197,8 +198,9 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
         item { BlockNotifyRow(s.blockNotify, viewModel::setBlockNotify) }
         item { MorningRow(s.morning, viewModel::setMorning) }
     }
-    if (adding) ExtraSheet(s, onDismiss = { adding = false }, onSave = { title, start, end, level ->
-        viewModel.addExtra(title, start, end, level).also { if (it == null) adding = false }
+    if (adding) ExtraSheet(s, onDismiss = { adding = false }, onSave = { title, start, end, level, weekly ->
+        (if (weekly) viewModel.addWeeklyBlock(title, start, end, "Shaxsiy") else viewModel.addExtra(title, start, end, level))
+            .also { if (it == null) adding = false }
     })
 }
 

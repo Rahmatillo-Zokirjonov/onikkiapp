@@ -86,6 +86,16 @@ sentence, four options, one right. Write ONE question per line in exactly this f
 question | option A | option B | option C | option D | number of the right option (1-4)
 No numbering, no headings, no explanations."""
 
+private const val PACK_SYSTEM = """You prepare one day of study material for an Uzbek student of English (level A2). Be short and exact.
+Write exactly these three sections, each starting with its header line, and nothing else:
+### GRAMMAR
+The rule in Uzbek (3-5 short lines), the form/pattern on one line, 6 English example sentences each followed by " — " and the Uzbek translation, then "Xatolar:" with 3 common mistakes as "wrong → right".
+### SPEAKING
+6 useful English phrases for the question (one per line), then "Namuna:" and a sample answer of 60-80 words (A2).
+### WRITING
+A model answer for the task (8-10 simple sentences, A2) using linking words, then "Linking words:" with 5 of them.
+If a part is "-", write one line "—" under its header."""
+
 private const val CHAIN_STORY_SYSTEM = """You write very short, simple English stories (A2–B1) for an Uzbek student who memorises a word list IN ORDER.
 Use EVERY given word exactly once and in EXACTLY the given order (a natural form such as past tense or plural is fine).
 Wrap each of those words in **double asterisks**; nothing else is bold. Make it vivid and easy to picture, about one short
@@ -324,6 +334,19 @@ class AiRepository(private val context: Context, private val db: AppDatabase) {
             is ClaudeResult.Success -> com.onikki.app.domain.plan.DayTest.parseGrammar(r.text).takeIf { it.isNotEmpty() }?.let { AiOutcome.Ok(it) }
                 ?: AiOutcome.Failed("AI test tuza olmadi")
         }
+    }
+
+    /**
+     * One day's prepared material in one short request (fewer tokens than three): the grammar rule with
+     * examples, speaking phrases with a sample answer, and a model text for the writing task.
+     */
+    suspend fun preparePack(day: com.onikki.app.domain.plan.EnglishDay): AiOutcome<String> = call { client ->
+        val message = buildString {
+            append("Grammar topic: ").append(day.grammar.ifBlank { "-" }).append('\n')
+            append("Speaking question: ").append(day.speaking.ifBlank { "-" }).append('\n')
+            append("Writing task: ").append(day.writing.ifBlank { "-" })
+        }
+        client.sendMessage(PACK_SYSTEM, message, maxTokens = 4000).toOutcome { it.trim() }
     }
 
     /** Feedback on the day's writing: a mark, the mistakes, a corrected text (in Uzbek). */

@@ -28,7 +28,9 @@ data class ExtraTask(val id: String, val title: String, val start: LocalTime, va
 data class DayChanges(
     val extras: List<ExtraTask> = emptyList(),
     val moves: Map<String, Pair<LocalTime, LocalTime>> = emptyMap(),
-    val skipped: Set<String> = emptySet()
+    val skipped: Set<String> = emptySet(),
+    /** A block renamed for this day only (plan key → new title). */
+    val titles: Map<String, String> = emptyMap()
 )
 
 enum class ItemSource { PLAN, MOVED, EXTRA }
@@ -72,8 +74,9 @@ object DayAdjust {
         val plan = blocks.filter { key(it) !in changes.skipped }.map { b ->
             val k = key(b)
             val moved = changes.moves[k]
-            if (moved != null) PlanItem(k, b.block.title, b.block.kind, moved.first, moved.second, ItemSource.MOVED, block = b)
-            else PlanItem(k, b.block.title, b.block.kind, b.start, b.end, ItemSource.PLAN, block = b)
+            val title = changes.titles[k] ?: b.block.title
+            if (moved != null) PlanItem(k, title, b.block.kind, moved.first, moved.second, ItemSource.MOVED, block = b)
+            else PlanItem(k, title, b.block.kind, b.start, b.end, ItemSource.PLAN, block = b)
         }
         val extras = changes.extras.map { PlanItem("x:${it.id}", it.title, null, it.start, it.end, ItemSource.EXTRA, extra = it) }
         val taken = (plan.filter { it.source == ItemSource.MOVED } + extras)
@@ -139,12 +142,14 @@ object DayChangesCodec {
         c.extras.forEach { x -> appendLine(listOf("X", x.id, x.title.replace('\t', ' ').replace('\n', ' '), x.start, x.end, x.level.name).joinToString("\t")) }
         c.moves.forEach { (k, v) -> appendLine(listOf("M", k, v.first, v.second).joinToString("\t")) }
         c.skipped.forEach { appendLine("S\t$it") }
+        c.titles.forEach { (k, v) -> appendLine("T\t$k\t${v.replace('\t', ' ').replace('\n', ' ')}") }
     }
 
     fun decode(text: String): DayChanges {
         val extras = ArrayList<ExtraTask>()
         val moves = LinkedHashMap<String, Pair<LocalTime, LocalTime>>()
         val skipped = LinkedHashSet<String>()
+        val titles = LinkedHashMap<String, String>()
         text.lineSequence().forEach { line ->
             val f = line.split('\t')
             runCatching {
@@ -152,9 +157,10 @@ object DayChangesCodec {
                     "X" -> extras += ExtraTask(f[1], f[2], LocalTime.parse(f[3]), LocalTime.parse(f[4]), NotifyLevel.valueOf(f[5]))
                     "M" -> moves[f[1]] = LocalTime.parse(f[2]) to LocalTime.parse(f[3])
                     "S" -> skipped += f[1]
+                    "T" -> titles[f[1]] = f[2]
                 }
             }
         }
-        return DayChanges(extras, moves, skipped)
+        return DayChanges(extras, moves, skipped, titles)
     }
 }
