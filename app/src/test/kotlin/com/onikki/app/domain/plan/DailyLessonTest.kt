@@ -16,6 +16,14 @@ class DailyLessonTest {
     }
 
     @Test
+    fun programWeeksInOrder() {
+        fun d(m: Int, day: Int, w: Int) = EnglishDay(LocalDate.of(if (m >= 11) 2026 else 2027, m, day), w, "g", "v", "", "", "", "")
+        val weeks = DailyLesson.weeks(listOf(d(12, 8, 2), d(11, 30, 1), d(12, 7, 2), d(12, 1, 1)))
+        assertEquals(listOf(1, 2), weeks.map { it.first })
+        assertEquals(listOf(LocalDate.of(2026, 11, 30), LocalDate.of(2026, 12, 1)), weeks[0].second.map { it.date })
+    }
+
+    @Test
     fun tasksAndSearches() {
         val e = EnglishDay(LocalDate.of(2026, 11, 30), 1, "some / any: tasdiq gapda some", "Ovqat — 20 so'z", "L", "R", "Describe your room.", "8 gap")
         assertEquals("Describe your room.", DailyLesson.task(LessonStep.SPEAKING, e))

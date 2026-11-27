@@ -49,6 +49,10 @@ object DailyLesson {
     /** A picture search for a word. */
     fun imageUrl(word: String): String = "https://www.google.com/search?tbm=isch&q=" + URLEncoder.encode(word, "UTF-8")
 
+    /** The programme's days grouped by their week number (the Excel "Hafta" column), in order. */
+    fun weeks(days: List<EnglishDay>): List<Pair<Int, List<EnglishDay>>> =
+        days.sortedBy { it.date }.groupBy { it.week }.toSortedMap().map { (w, d) -> w to d }
+
     fun encode(done: Set<LessonStep>): String = done.joinToString(",") { it.name }
 
     fun decode(text: String?): Set<LessonStep> =

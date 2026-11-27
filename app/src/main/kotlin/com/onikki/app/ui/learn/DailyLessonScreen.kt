@@ -66,7 +66,7 @@ import com.onikki.app.ui.vocabulary.rememberSpeaker
  * reading, speaking, writing, test — each step with exactly that day's task and what helps with it.
  */
 @Composable
-fun DailyLessonRoute(onBack: () -> Unit) {
+fun DailyLessonRoute(onBack: () -> Unit, date: java.time.LocalDate? = null) {
     val viewModel: TodayPlanViewModel = viewModel()
     val flashVm: FlashcardViewModel = viewModel()
     val s by viewModel.state.collectAsState()
@@ -79,7 +79,7 @@ fun DailyLessonRoute(onBack: () -> Unit) {
     val speaker = rememberSpeaker()
     val level = DailyLesson.levelFor(s.english?.week ?: 0)
     val words = s.words.map { it.english }
-    LaunchedEffect(Unit) { viewModel.reload() }
+    LaunchedEffect(date) { viewModel.reload(date ?: java.time.LocalDate.now()) }
     // The evening test counts once it was taken.
     val testTaken = store.result(s.date).test != null
     val finished = done + if (testTaken) setOf(LessonStep.TEST) else emptySet()

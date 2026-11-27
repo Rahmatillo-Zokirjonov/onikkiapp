@@ -368,11 +368,11 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
     // ------------------------------------------------------------ Bosh sahifa: cards
 
     /** Reads the plan again (it may have been edited on another screen) and shows today. */
-    fun reload() {
+    fun reload(date: LocalDate = LocalDate.now()) {
         viewModelScope.launch {
             val plan = store.load()
             _state.update { it.copy(plan = plan) }
-            show(LocalDate.now())
+            show(date)
         }
     }
 

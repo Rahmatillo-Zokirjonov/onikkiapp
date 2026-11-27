@@ -82,6 +82,12 @@ fun LearnRoute(onBack: () -> Unit) {
     var chainOpen by rememberSaveable { mutableStateOf(false) }
     var flashOpen by rememberSaveable { mutableStateOf(false) }
     var lessonOpen by rememberSaveable { mutableStateOf(false) }
+    var programOpen by rememberSaveable { mutableStateOf(false) }
+    var lessonDate by rememberSaveable { mutableStateOf<String?>(null) }
+    // The level: the Excel programme's week when there is one, else what the words suggest.
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val planNow by androidx.compose.runtime.produceState<com.onikki.app.domain.plan.StudyPlan?>(null) { value = com.onikki.app.data.local.PlanStore(ctx).load() }
+    val level = planNow?.englishOn(java.time.LocalDate.now())?.week?.takeIf { it > 0 }?.let(com.onikki.app.domain.plan.DailyLesson::levelFor) ?: home.suggestedLevel
     var pairsOpen by rememberSaveable { mutableStateOf(false) }
     var familiesOpen by rememberSaveable { mutableStateOf(false) }
     val sort by viewModel.sort.collectAsState()
@@ -92,17 +98,19 @@ fun LearnRoute(onBack: () -> Unit) {
     } else if (s == null && familiesOpen) {
         WordFamiliesRoute(onBack = { familiesOpen = false })
     } else if (s == null && lessonOpen) {
-        DailyLessonRoute(onBack = { lessonOpen = false })
+        DailyLessonRoute(onBack = { lessonOpen = false; lessonDate = null }, date = lessonDate?.let(java.time.LocalDate::parse))
+    } else if (s == null && programOpen) {
+        ProgramRoute(onBack = { programOpen = false }) { d -> lessonDate = d.toString(); lessonOpen = true }
     } else if (s == null && flashOpen) {
         FlashcardRoute(onBack = { flashOpen = false })
     } else if (s == null && chainOpen) {
         WordChainRoute(onBack = { chainOpen = false })
     } else if (s == null && speakingOpen) {
-        SpeakingRoute(home.suggestedLevel, onBack = { speakingOpen = false })
+        SpeakingRoute(level, onBack = { speakingOpen = false })
     } else if (s == null && podcastsOpen) {
-        PodcastRoute(home.suggestedLevel, onBack = { podcastsOpen = false })
+        PodcastRoute(level, onBack = { podcastsOpen = false })
     } else if (s == null && grammarOpen) {
-        GrammarRoute(home.suggestedLevel, onBack = { grammarOpen = false })
+        GrammarRoute(level, onBack = { grammarOpen = false })
     } else if (s == null && verbsOpen) {
         BackHandler { verbsOpen = false }
         IrregularVerbsScreen(
@@ -125,7 +133,7 @@ fun LearnRoute(onBack: () -> Unit) {
         LearnStatsScreen(stats, onBack = { statsOpen = false }, modes = modes)
     } else if (s == null) {
         BackHandler(onBack = onBack)
-        LearnHome(home, hearts, settings, viewModel, onBack, onStats = { statsOpen = true }, onListening = { listeningOpen = true }, onVerbs = { verbsOpen = true }, onGrammar = { grammarOpen = true }, onPodcasts = { podcastsOpen = true }, onSpeaking = { speakingOpen = true }, onChain = { chainOpen = true }, onFlash = { flashOpen = true }, onLesson = { lessonOpen = true }, onPairs = { pairsOpen = true }, onFamilies = { familiesOpen = true })
+        LearnHome(home, hearts, settings, viewModel, onBack, onStats = { statsOpen = true }, onListening = { listeningOpen = true }, onVerbs = { verbsOpen = true }, onGrammar = { grammarOpen = true }, onPodcasts = { podcastsOpen = true }, onSpeaking = { speakingOpen = true }, onChain = { chainOpen = true }, onFlash = { flashOpen = true }, onLesson = { lessonOpen = true }, onProgram = { programOpen = true }, onPairs = { pairsOpen = true }, onFamilies = { familiesOpen = true })
     } else {
         BackHandler(onBack = viewModel::close)
         when {
@@ -154,6 +162,7 @@ private fun LearnHome(
     onChain: () -> Unit,
     onFlash: () -> Unit,
     onLesson: () -> Unit,
+    onProgram: () -> Unit,
     onPairs: () -> Unit,
     onFamilies: () -> Unit
 ) {
@@ -204,6 +213,7 @@ private fun LearnHome(
                 fontFamily = OnIkkiFontFamily
             )
         }
+        item { GroupTitle("📅 Dastur bo'yicha") }
         item {
             // 🇬🇧 Bugungi dars: the Excel programme's day — the first thing to do here.
             val context = androidx.compose.ui.platform.LocalContext.current
@@ -219,6 +229,17 @@ private fun LearnHome(
                 onClick = onLesson
             )
         }
+        item {
+            BigAction(
+                kicker = "📅 DASTUR · 12 HAFTA",
+                title = "Hafta-hafta: har kunning mavzulari va bajarilgani",
+                subtitle = "Istalgan kunni ochib, o'sha kunning darsini o'tish mumkin",
+                enabled = true,
+                primary = false,
+                onClick = onProgram
+            )
+        }
+        item { GroupTitle("🔤 So'zlar") }
         item {
             val context = androidx.compose.ui.platform.LocalContext.current
             val prefs = remember { com.onikki.app.data.local.LearnPrefs(context) }
@@ -292,6 +313,7 @@ private fun LearnHome(
                 onClick = onReview
             )
         }
+        item { GroupTitle("🧠 Ko'nikmalar: grammatika, tinglash, gapirish, yozish") }
         item {
             BigAction(
                 kicker = "📗 GRAMMATIKA",
@@ -371,6 +393,7 @@ private fun LearnHome(
                 )
             }
         }
+        if (state.units.isNotEmpty()) item { GroupTitle("📚 Dars yo'li: to'plamlar bo'yicha") }
         state.units.forEach { unit ->
             item(key = "u-${unit.deck.id}") { UnitHeader(unit) }
             items(unit.lessons, key = { "l-${it.deckId}-${it.index}" }) { lesson ->
@@ -550,6 +573,13 @@ private fun StatPill(icon: String, text: String, modifier: Modifier) {
         Text(text = icon, fontSize = 16.sp)
         Text(text = " $text", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = OnIkkiFontFamily)
     }
+}
+
+/** A group heading in O'rganish. */
+@Composable
+private fun GroupTitle(text: String) {
+    val colors = LocalOnIkkiColors.current
+    Text(text = text.uppercase(), color = colors.text.muted(0.55f), style = OnIkkiType.kicker, modifier = Modifier.padding(top = 10.dp))
 }
 
 @Composable
