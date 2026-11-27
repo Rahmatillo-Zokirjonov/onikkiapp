@@ -101,7 +101,7 @@ fun OnIkkiNavHost(navController: NavHostController = rememberNavController()) {
                         onNavigateToTab = navigateToTab
                     )
                 }
-                composable(OnIkkiTab.PLAN.route()) { PlanSectionRoute() }
+                composable(OnIkkiTab.PLAN.route()) { PlanSectionRoute(onOpenChain = { navController.navigate(ROUTE_WORD_CHAIN) }) }
                 composable(OnIkkiTab.MONEY.route()) { FinanceSectionRoute() }
                 composable(OnIkkiTab.NOTES.route()) { NotesRoute() }
                 composable(OnIkkiTab.PROFILE.route()) { ProfileSectionRoute() }

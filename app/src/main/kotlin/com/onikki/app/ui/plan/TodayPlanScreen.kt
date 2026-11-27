@@ -74,7 +74,7 @@ private const val LEVEL = "A2"
 
 /** Bosh sahifa → 📋 Bugun: the day from the imported Excel plan, each block explained. */
 @Composable
-fun TodayPlanRoute(onBack: () -> Unit, onOpenChain: () -> Unit) {
+fun TodayPlanRoute(onBack: (() -> Unit)?, onOpenChain: () -> Unit) {
     val viewModel: TodayPlanViewModel = viewModel()
     val flashVm: FlashcardViewModel = viewModel()
     val state by viewModel.state.collectAsState()
@@ -87,7 +87,11 @@ fun TodayPlanRoute(onBack: () -> Unit, onOpenChain: () -> Unit) {
             BackHandler(onBack = flashVm::close)
             FlashcardScreen(f, speaker, flashVm)
         }
-        sub == "grammar" -> GrammarRoute(LEVEL, onBack = { sub = null })
+        sub == "grammar" -> GrammarRoute(
+            LEVEL,
+            onBack = { sub = null },
+            openTopic = state.english?.grammar?.let { com.onikki.app.domain.grammar.GrammarLessons.match(it).firstOrNull()?.id }
+        )
         sub == "speaking" -> SpeakingRoute(LEVEL, onBack = { sub = null })
         sub == "podcast" -> PodcastRoute(LEVEL, onBack = { sub = null })
         sub == "dayend" -> DayEndRoute(state.date, onBack = { sub = null })
@@ -96,7 +100,7 @@ fun TodayPlanRoute(onBack: () -> Unit, onOpenChain: () -> Unit) {
             WritingScreen(state, viewModel, onBack = { sub = null })
         }
         else -> {
-            BackHandler(onBack = onBack)
+            if (onBack != null) BackHandler(onBack = onBack)
             TodayPlanScreen(state, viewModel, onBack, onDayEnd = { sub = "dayend" }) { action ->
                 when (action) {
                     GuideAction.GRAMMAR -> sub = "grammar"
@@ -106,7 +110,7 @@ fun TodayPlanRoute(onBack: () -> Unit, onOpenChain: () -> Unit) {
                     GuideAction.CHAIN -> onOpenChain()
                     GuideAction.VOCAB_AI -> viewModel.makeWords()
                     GuideAction.FLASHCARDS -> viewModel.weekWords { flashVm.startWords(it) }
-                    GuideAction.TIMETABLE -> { TimetableDeepLink.request(); onBack() }
+                    GuideAction.TIMETABLE -> { TimetableDeepLink.request(); onBack?.invoke() }
                 }
             }
         }
@@ -134,7 +138,7 @@ internal fun duration(minutes: Long): String = when {
 }
 
 @Composable
-private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, onBack: () -> Unit, onDayEnd: () -> Unit, onAction: (GuideAction) -> Unit) {
+private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, onBack: (() -> Unit)?, onDayEnd: () -> Unit, onAction: (GuideAction) -> Unit) {
     val colors = LocalOnIkkiColors.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::import) }
     val pick = { picker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream", "*/*")) }
@@ -146,8 +150,14 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            SubScreenHeader(title = "📋 Bugun", onBack = onBack) {
+            // Opened from Bosh sahifa it has a back arrow; as the Reja tab's first screen it doesn't.
+            val importButton: @Composable () -> Unit = {
                 if (s.plan != null) Text(text = "📥", fontSize = 19.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = pick).padding(8.dp))
+            }
+            if (onBack != null) SubScreenHeader(title = "📋 Bugun", onBack = onBack, action = importButton)
+            else Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(text = "📋 Kun tartibi (Excel)", color = colors.text, style = OnIkkiType.screenTitle, modifier = Modifier.weight(1f))
+                importButton()
             }
         }
         s.message?.let { m ->

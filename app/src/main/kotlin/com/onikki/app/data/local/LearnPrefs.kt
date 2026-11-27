@@ -107,6 +107,13 @@ class LearnPrefs(context: Context) {
         prefs.edit().putInt("chain_per_day", perDay).putLong("chain_switch_date", switchDate.toEpochDay()).putInt("chain_base", base).apply()
     }
 
+    /** Grammar lesson stages passed per topic (0–3). */
+    fun grammarStage(topicId: String): Int = prefs.getInt("gstage_$topicId", 0)
+
+    fun setGrammarStage(topicId: String, passed: Int) {
+        prefs.edit().putInt("gstage_$topicId", passed).apply()
+    }
+
     /** How many words the chain should have by its end date. */
     fun chainGoal(): Int = prefs.getInt("chain_goal", com.onikki.app.domain.vocab.WordChain.DEFAULT_GOAL)
 

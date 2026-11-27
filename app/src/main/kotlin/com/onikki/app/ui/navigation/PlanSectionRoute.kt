@@ -37,14 +37,16 @@ import com.onikki.app.ui.theme.OnIkkiShapes
 // them. This segmented switcher is our own addition to make that real —
 // not something pulled directly from the mockup.
 private enum class PlanSubTab(val label: String) {
+    // The Excel day plan (📋 Bugun) — what "Reja" means to the user; tasks moved to their own tab.
     DAILY_PLAN("Kunlik reja"),
+    TASKS("Vazifalar"),
     GOALS("Maqsadlar"),
     TIMETABLE("Jadval"),
     HABITS("Odatlar")
 }
 
 @Composable
-fun PlanSectionRoute() {
+fun PlanSectionRoute(onOpenChain: () -> Unit = {}) {
     var subTab by rememberSaveable { mutableStateOf(PlanSubTab.DAILY_PLAN) }
     val requestedGoal by GoalDeepLink.requested.collectAsState()
     LaunchedEffect(requestedGoal) { if (requestedGoal != null) subTab = PlanSubTab.GOALS }
@@ -57,7 +59,8 @@ fun PlanSectionRoute() {
         PlanSubTabSwitcher(selected = subTab, onSelect = { subTab = it })
         Box(modifier = Modifier.weight(1f)) {
             when (subTab) {
-                PlanSubTab.DAILY_PLAN -> DailyPlanRoute()
+                PlanSubTab.DAILY_PLAN -> com.onikki.app.ui.plan.TodayPlanRoute(onBack = null, onOpenChain = onOpenChain)
+                PlanSubTab.TASKS -> DailyPlanRoute()
                 PlanSubTab.GOALS -> GoalsRoute()
                 PlanSubTab.TIMETABLE -> TimetableRoute()
                 PlanSubTab.HABITS -> HabitsRoute()
@@ -87,7 +90,8 @@ private fun PlanSubTabSwitcher(selected: PlanSubTab, onSelect: (PlanSubTab) -> U
                 Text(
                     text = tab.label,
                     color = if (isSelected) colors.accent else colors.text,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
+                    maxLines = 1,
                     fontFamily = OnIkkiFontFamily
                 )
             }

@@ -31,8 +31,13 @@ data class GrammarSession(
     val xp: Int = 0,
     val done: Boolean = false,
     /** Exercises in this round already answered in the topic's last window (the pool is running out). */
-    val repeats: Int = 0
+    val repeats: Int = 0,
+    /** A lesson stage round (null = free mixed practice). */
+    val stage: com.onikki.app.domain.grammar.LessonStage? = null,
+    /** Stages passed before this round, to tell "passed now" from "already". */
+    val passedBefore: Int = 0
 ) {
+    val stagePassed: Boolean get() = stage != null && accuracy >= com.onikki.app.domain.grammar.GrammarLessons.PASS
     val current: GrammarExercise? get() = exercises.getOrNull(index)
     val accuracy: Int get() = if (scores.isEmpty()) 0 else scores.sum() / scores.size
 }
@@ -60,6 +65,23 @@ class GrammarViewModel(application: Application) : AndroidViewModel(application)
 
     private val _session = MutableStateFlow<GrammarSession?>(null)
     val session: StateFlow<GrammarSession?> = _session
+
+    private val prefs = com.onikki.app.data.local.LearnPrefs(application)
+    private val _stages = MutableStateFlow(stagesNow())
+    /** Lesson stages passed per topic id. */
+    val stages: StateFlow<Map<String, Int>> = _stages
+
+    private fun stagesNow(): Map<String, Int> = com.onikki.app.domain.grammar.Grammar.TOPICS.associate { it.id to prefs.grammarStage(it.id) }
+
+    /** A lesson stage round: only that stage's kinds (6 exercises). */
+    fun startStage(topicId: String, stage: com.onikki.app.domain.grammar.LessonStage) {
+        viewModelScope.launch {
+            val recent = attempts.filter { it.topicId == topicId }.map { it.exerciseKey }
+            val pool = GrammarBank.builtIn(topicId) + cachedFor(topicId)
+            val exercises = com.onikki.app.domain.grammar.GrammarLessons.exercises(pool, stage, recent, random)
+            if (exercises.isNotEmpty()) _session.value = GrammarSession(topicId, exercises, stage = stage, passedBefore = prefs.grammarStage(topicId))
+        }
+    }
 
     fun start(topicId: String) {
         viewModelScope.launch {
@@ -134,7 +156,13 @@ class GrammarViewModel(application: Application) : AndroidViewModel(application)
     fun next() = _session.update { s ->
         when {
             s == null -> null
-            s.index + 1 >= s.exercises.size -> s.copy(done = true, verdict = null)
+            s.index + 1 >= s.exercises.size -> {
+                s.stage?.let { st ->
+                    prefs.setGrammarStage(s.topicId, com.onikki.app.domain.grammar.GrammarLessons.passed(prefs.grammarStage(s.topicId), st, s.accuracy))
+                    _stages.value = stagesNow()
+                }
+                s.copy(done = true, verdict = null)
+            }
             else -> s.copy(index = s.index + 1, verdict = null)
         }
     }

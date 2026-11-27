@@ -54,7 +54,7 @@ import com.onikki.app.ui.vocabulary.rememberSpeaker
 
 /** O'rganish → Grammatika: topics by level; a topic opens its explanation. */
 @Composable
-fun GrammarRoute(suggested: String, onBack: () -> Unit) {
+fun GrammarRoute(suggested: String, onBack: () -> Unit, openTopic: String? = null) {
     val viewModel: GrammarViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val progress by viewModel.progress.collectAsState()
     val session by viewModel.session.collectAsState()
@@ -63,7 +63,13 @@ fun GrammarRoute(suggested: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { LearnPrefs(context) }
     var level by rememberSaveable { mutableStateOf(prefs.grammarLevel() ?: suggested) }
-    var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openId by rememberSaveable { mutableStateOf(openTopic) }
+    val stages by viewModel.stages.collectAsState()
+    // The Excel programme's day and week (📋 Bugun), to link its topics to the lessons.
+    val plan by androidx.compose.runtime.produceState<com.onikki.app.domain.plan.StudyPlan?>(null) { value = com.onikki.app.data.local.PlanStore(context).load() }
+    val today = java.time.LocalDate.now()
+    val planToday = plan?.englishOn(today)
+    val planWeek = plan?.let { p -> com.onikki.app.domain.plan.DayPack.week(today).mapNotNull(p::englishOn) }.orEmpty()
     val speaker = rememberSpeaker()
     val open = openId?.let(Grammar::byId)
     val s = session
@@ -73,11 +79,14 @@ fun GrammarRoute(suggested: String, onBack: () -> Unit) {
     } else if (open != null) {
         BackHandler { openId = null }
         TopicScreen(open, progress[open.id], speaker, onPractice = { viewModel.start(open.id) }, onBack = { openId = null }) {
+            LessonStagesCard(stages[open.id] ?: 0) { st -> viewModel.startStage(open.id, st) }
             AiExercisesCard(aiState, cacheCounts[open.id] ?: 0, GrammarBank.builtIn(open.id).size, onWrite = { viewModel.writeWithAi(open.id) })
         }
     } else {
         BackHandler(onBack = onBack)
-        TopicList(level, suggested, progress, onLevel = { level = it; prefs.setGrammarLevel(it) }, onOpen = { openId = it.id }, onBack = onBack)
+        TopicList(level, suggested, progress, onLevel = { level = it; prefs.setGrammarLevel(it) }, onOpen = { openId = it.id }, onBack = onBack) {
+            PlanGrammarCard(planToday, planWeek, stages) { openId = it.id }
+        }
     }
     val aiTopic = session?.topicId ?: openId
     when (val a = aiState) {
@@ -124,7 +133,7 @@ private fun AiExercisesCard(state: GrammarAiState, cached: Int, builtIn: Int, on
 }
 
 @Composable
-private fun TopicList(level: String, suggested: String, progress: Map<String, TopicProgress>, onLevel: (String) -> Unit, onOpen: (GrammarTopic) -> Unit, onBack: () -> Unit) {
+private fun TopicList(level: String, suggested: String, progress: Map<String, TopicProgress>, onLevel: (String) -> Unit, onOpen: (GrammarTopic) -> Unit, onBack: () -> Unit, header: @Composable () -> Unit = {}) {
     val colors = LocalOnIkkiColors.current
     val topics = Grammar.forLevel(level)
     val mastered = topics.count { progress[it.id]?.mastered == true }
@@ -133,6 +142,7 @@ private fun TopicList(level: String, suggested: String, progress: Map<String, To
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         SubScreenHeader(title = "Grammatika", onBack = onBack)
+        header()
         Text(
             text = "Har bir mavzuda qisqa o'zbekcha tushuntirish, qoida va misollar. ★ — so'zlaringizga qarab tavsiya qilingan daraja.",
             color = colors.text.muted(0.6f),
@@ -301,7 +311,22 @@ private fun ProgressCard(p: TopicProgress?) {
 private fun GrammarPractice(s: GrammarSession, topic: GrammarTopic?, progress: TopicProgress?, viewModel: GrammarViewModel, aiState: GrammarAiState, cached: Int) {
     val colors = LocalOnIkkiColors.current
     if (s.done) {
-        GrammarResult(s, topic, progress, onAgain = { viewModel.start(s.topicId) }, onClose = viewModel::close) {
+        GrammarResult(s, topic, progress, onAgain = { s.stage?.let { viewModel.startStage(s.topicId, it) } ?: viewModel.start(s.topicId) }, onClose = viewModel::close) {
+            s.stage?.let { st ->
+                val next = com.onikki.app.domain.grammar.LessonStage.entries.getOrNull(st.ordinal + 1)
+                Text(
+                    text = when {
+                        !s.stagePassed -> "${st.label}: ${s.accuracy}% — o'tish uchun ${com.onikki.app.domain.grammar.GrammarLessons.PASS}% kerak. Yana bir bor urinib ko'ring."
+                        next != null -> "✓ ${st.label} o'tildi! Endi «${next.label}» ochildi."
+                        else -> "🏅 Dars to'liq tugadi!"
+                    },
+                    color = if (s.stagePassed) colors.accent else colors.warmAccent,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = OnIkkiFontFamily,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
             if (s.repeats > 0) {
                 Text(
                     text = "Bu raundda ${s.repeats} ta mashq takrorlandi — yangi mashqlar o'zlashtirishni tezlashtiradi.",
