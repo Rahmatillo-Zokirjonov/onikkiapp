@@ -46,6 +46,15 @@ class ReminderReceiver : BroadcastReceiver() {
                     ACTION_HOMEWORK_ADD -> handleHomeworkAdd(context, intent)
                     ACTION_HOMEWORK_DONE -> handleHomeworkDone(context, intent)
                     ACTION_DISMISS -> androidx.core.app.NotificationManagerCompat.from(context).cancel(intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0))
+                    ACTION_PLAN_SNOOZE, ACTION_PLAN_SHOW -> {
+                        val nid = intent.getIntExtra(com.onikki.app.domain.notifications.PlanNotifier.EXTRA_ID, 0)
+                        val title = intent.getStringExtra(com.onikki.app.domain.notifications.PlanNotifier.EXTRA_TITLE).orEmpty()
+                        val text = intent.getStringExtra(com.onikki.app.domain.notifications.PlanNotifier.EXTRA_TEXT).orEmpty()
+                        val level = runCatching { com.onikki.app.domain.plan.NotifyLevel.valueOf(intent.getStringExtra(com.onikki.app.domain.notifications.PlanNotifier.EXTRA_LEVEL).orEmpty()) }
+                            .getOrDefault(com.onikki.app.domain.plan.NotifyLevel.IMPORTANT)
+                        if (intent.action == ACTION_PLAN_SNOOZE) com.onikki.app.domain.notifications.PlanNotifier.snooze(context, nid, title, text, level)
+                        else com.onikki.app.domain.notifications.PlanNotifier.show(context, "snoozed:$nid", title, text, level)
+                    }
                 }
                 ReminderScheduler(context).resync()
             } finally {
@@ -63,6 +72,28 @@ class ReminderReceiver : BroadcastReceiver() {
 
         when (type) {
             ReminderType.REFRESH -> runCatching { com.onikki.app.data.repository.SheetSyncRepository(context, db).sync() }
+
+            ReminderType.PLAN_ITEM -> {
+                // key = "plan@<date>@<item key>"; the item is looked up again, so a moved or dropped block stays quiet.
+                val parts = key.split('@', limit = 3)
+                val date = parts.getOrNull(1)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return
+                val itemKey = parts.getOrNull(2) ?: return
+                val planStore = com.onikki.app.data.local.PlanStore(context)
+                if (!planStore.blockNotify()) return
+                val plan = planStore.load() ?: return
+                val item = planStore.itemsOn(plan, date).firstOrNull { it.key == itemKey } ?: return
+                val level = planStore.level(date, item)
+                val span = "${hhmm(item.start)}–${hhmm(item.end)}"
+                val (title, text) = if (item.block != null) {
+                    val guide = com.onikki.app.domain.plan.BlockGuide.explain(item.block, plan.englishOn(date), plan.tips)
+                    "${item.kind?.icon.orEmpty()} ${item.title}".trim() to listOfNotNull(
+                        "$span · ${com.onikki.app.domain.plan.BlockGuide.durationText(item.minutes)}",
+                        guide.headline.takeIf { it != item.title },
+                        guide.steps.firstOrNull()
+                    ).joinToString("\n")
+                } else "⚡ ${item.title}" to "$span · kutilmagan ish"
+                com.onikki.app.domain.notifications.PlanNotifier.show(context, key, title, text, level)
+            }
 
             ReminderType.DAY_PLAN -> {
                 val planStore = com.onikki.app.data.local.PlanStore(context)
@@ -300,6 +331,8 @@ class ReminderReceiver : BroadcastReceiver() {
         const val ACTION_HOMEWORK_ADD = "com.onikki.app.action.HOMEWORK_ADD"
         const val ACTION_HOMEWORK_DONE = "com.onikki.app.action.HOMEWORK_DONE"
         const val ACTION_DISMISS = "com.onikki.app.action.DISMISS"
+        const val ACTION_PLAN_SNOOZE = "com.onikki.app.action.PLAN_SNOOZE"
+        const val ACTION_PLAN_SHOW = "com.onikki.app.action.PLAN_SHOW"
         const val EXTRA_NOTIFICATION_ID = "notification_id"
         const val EXTRA_KEY = "key"
         const val EXTRA_TYPE = "type"

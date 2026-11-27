@@ -132,6 +132,12 @@ object BlockGuide {
         }
     }
 
+    fun durationText(minutes: Long): String = when {
+        minutes < 60 -> "$minutes daq"
+        minutes % 60 == 0L -> "${minutes / 60} soat"
+        else -> "${minutes / 60} soat ${minutes % 60} daq"
+    }
+
     /** The morning notification: what today holds, in two or three lines. */
     fun morningSummary(plan: StudyPlan, date: LocalDate): Pair<String, String>? {
         val blocks = plan.blocksOn(date)

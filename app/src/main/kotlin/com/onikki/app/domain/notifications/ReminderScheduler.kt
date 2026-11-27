@@ -55,7 +55,19 @@ class ReminderScheduler(private val context: Context) {
             (0..1).map { today.plusDays(it.toLong()).atTime(6, 0) }.filter { it.isAfter(now) }
                 .map { PlannedReminder("dayplan:${it.toLocalDate()}", ReminderType.DAY_PLAN, it) }
         } else emptyList()
-        apply(plan + chain + morning)
+        // Each plan block (and extra task) at its start, at the level the user set, while block alerts are on.
+        val studyPlan = if (planStore.blockNotify()) planStore.load() else null
+        val blocks = studyPlan?.let { sp ->
+            (0..1).flatMap { d ->
+                val date = today.plusDays(d.toLong())
+                planStore.itemsOn(sp, date)
+                    .filter { !it.free && planStore.level(date, it) != com.onikki.app.domain.plan.NotifyLevel.OFF }
+                    .map { date.atTime(it.start) to it }
+                    .filter { (at, _) -> at.isAfter(now) && !at.isAfter(now.plusHours(ReminderPlanner.HORIZON_HOURS)) }
+                    .map { (at, item) -> PlannedReminder("plan@$date@${item.key}", ReminderType.PLAN_ITEM, at) }
+            }
+        }.orEmpty()
+        apply(plan + chain + morning + blocks)
     }
 
     private fun apply(plan: List<PlannedReminder>) {

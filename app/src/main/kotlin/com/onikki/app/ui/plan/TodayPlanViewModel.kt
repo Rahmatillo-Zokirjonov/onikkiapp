@@ -10,7 +10,14 @@ import com.onikki.app.data.repository.AiOutcome
 import com.onikki.app.data.repository.AiRepository
 import com.onikki.app.data.repository.LearnRepository
 import com.onikki.app.domain.notifications.ReminderScheduler
+import com.onikki.app.domain.plan.DayAdjust
 import com.onikki.app.domain.plan.DayBlock
+import com.onikki.app.domain.plan.DayChanges
+import com.onikki.app.domain.plan.Displaced
+import com.onikki.app.domain.plan.ExtraTask
+import com.onikki.app.domain.plan.ItemSource
+import com.onikki.app.domain.plan.NotifyLevel
+import com.onikki.app.domain.plan.PlanItem
 import com.onikki.app.domain.plan.EnglishDay
 import com.onikki.app.domain.plan.StudyPlan
 import com.onikki.app.domain.plan.StudyPlanParser
@@ -29,6 +36,13 @@ data class TodayPlanState(
     val date: LocalDate = LocalDate.now(),
     val now: LocalTime = LocalTime.now(),
     val blocks: List<DayBlock> = emptyList(),
+    /** The day as it really goes (extra tasks, moves, skips applied). */
+    val items: List<PlanItem> = emptyList(),
+    val changes: DayChanges = DayChanges(),
+    val levels: Map<String, NotifyLevel> = emptyMap(),
+    val blockNotify: Boolean = true,
+    /** Blocks a new task pushed out, waiting for "ko'chirish / qoldirish / shunday qolsin". */
+    val pending: List<Displaced> = emptyList(),
     val english: EnglishDay? = null,
     val importing: Boolean = false,
     val message: String? = null,
@@ -44,8 +58,10 @@ data class TodayPlanState(
     val writingError: String? = null
 ) {
     val isToday: Boolean get() = date == LocalDate.now()
-    val current: DayBlock? get() = if (isToday) StudyPlanParser.nowAndNext(blocks, now).first else null
-    val next: DayBlock? get() = if (isToday) StudyPlanParser.nowAndNext(blocks, now).second else null
+    val current: PlanItem? get() = if (isToday) items.firstOrNull { it.isNow(now) && !it.free } ?: items.firstOrNull { it.isNow(now) } else null
+    val next: PlanItem? get() = if (isToday) items.firstOrNull { it.start.isAfter(now) && !it.free } else null
+    /** Plan blocks left out today, so they can be brought back. */
+    val skippedBlocks: List<DayBlock> get() = blocks.filter { DayAdjust.key(it) in changes.skipped }
 }
 
 /** "📋 Bugun": the imported plan laid out for a day, with each block's instructions and helpers. */
@@ -55,7 +71,7 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
     private val ai = AiRepository(application, db)
     private val learn = LearnRepository(db)
 
-    private val _state = MutableStateFlow(TodayPlanState(morning = store.morningNotify()))
+    private val _state = MutableStateFlow(TodayPlanState(morning = store.morningNotify(), blockNotify = store.blockNotify()))
     val state: StateFlow<TodayPlanState> = _state
 
     init {
@@ -75,11 +91,15 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun show(date: LocalDate) {
         val plan = _state.value.plan
+        val blocks = plan?.let { p -> StudyPlanParser.layout(p.blocksOn(date)) }.orEmpty()
         _state.update {
             it.copy(
                 date = date,
                 now = LocalTime.now(),
-                blocks = plan?.let { p -> StudyPlanParser.layout(p.blocksOn(date)) }.orEmpty(),
+                blocks = blocks,
+                items = DayAdjust.apply(blocks, DayChanges()),
+                changes = DayChanges(),
+                pending = emptyList(),
                 english = plan?.englishOn(date),
                 words = emptyList(),
                 wordsError = null,
@@ -88,7 +108,101 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
                 writingError = null
             )
         }
-        viewModelScope.launch { _state.update { it.copy(words = store.dayWords(date)) } }
+        viewModelScope.launch {
+            val changes = store.dayChanges(date)
+            _state.update { it.copy(words = store.dayWords(date)) }
+            applyChanges(changes, save = false)
+        }
+    }
+
+    // ------------------------------------------------------------ changing the day
+
+    /** Lays the day out with [changes] (and saves them, re-planning the alerts). */
+    private fun applyChanges(changes: DayChanges, save: Boolean = true) {
+        val s = _state.value
+        val items = DayAdjust.apply(s.blocks, changes)
+        _state.update { it.copy(changes = changes, items = items, levels = items.associate { i -> i.key to store.level(s.date, i) }) }
+        if (save) viewModelScope.launch {
+            store.saveDayChanges(s.date, changes)
+            runCatching { ReminderScheduler(getApplication()).resync() }
+        }
+    }
+
+    fun setLevel(item: PlanItem, level: NotifyLevel) {
+        val s = _state.value
+        val extra = item.extra
+        if (extra != null) {
+            applyChanges(s.changes.copy(extras = s.changes.extras.map { if (it.id == extra.id) it.copy(level = level) else it }))
+            return
+        }
+        val b = item.block ?: return
+        store.setLevel(s.date, b, level)
+        applyChanges(s.changes)
+    }
+
+    fun setBlockNotify(on: Boolean) {
+        store.setBlockNotify(on)
+        _state.update { it.copy(blockNotify = on) }
+        viewModelScope.launch { runCatching { ReminderScheduler(getApplication()).resync() } }
+    }
+
+    /**
+     * Adds an unplanned task. Returns an error to show, or null; the plan blocks it pushes out wait in
+     * [TodayPlanState.pending] with a suggested free time each.
+     */
+    fun addExtra(title: String, startText: String, endText: String, level: NotifyLevel): String? {
+        val start = StudyPlanParser.timeRange(startText)?.first ?: return "Boshlanish vaqtini 14:30 kabi yozing"
+        val end = StudyPlanParser.timeRange(endText)?.first ?: return "Tugash vaqtini 15:30 kabi yozing"
+        if (title.isBlank()) return "Ish nomini yozing"
+        if (!end.isAfter(start)) return "Tugash vaqti boshlanishdan keyin bo'lsin"
+        val s = _state.value
+        val task = ExtraTask(System.currentTimeMillis().toString(36), title.trim(), start, end, level)
+        val changes = s.changes.copy(extras = s.changes.extras + task)
+        val after = if (s.isToday) maxOf(LocalTime.now(), end) else end
+        val pushed = DayAdjust.displaced(s.items, start, end, after)
+        applyChanges(changes)
+        _state.update { it.copy(pending = pushed) }
+        return null
+    }
+
+    fun removeExtra(id: String) {
+        val c = _state.value.changes
+        applyChanges(c.copy(extras = c.extras.filter { it.id != id }))
+    }
+
+    /** A pushed-out block: move it to [slot], leave it out today, or keep it as it is. */
+    fun resolve(d: Displaced, move: Boolean, skip: Boolean) {
+        val s = _state.value
+        val k = d.item.key
+        val slot = d.suggestion
+        val c = when {
+            move && slot != null -> s.changes.copy(moves = s.changes.moves + (k to slot))
+            skip -> s.changes.copy(skipped = s.changes.skipped + k, moves = s.changes.moves - k)
+            else -> s.changes
+        }
+        _state.update { it.copy(pending = it.pending.filter { p -> p.item.key != k }) }
+        if (c !== s.changes) applyChanges(c)
+    }
+
+    /** Moves a block to the next free time that fits it (from now on today). */
+    fun moveToFree(item: PlanItem): Boolean {
+        val s = _state.value
+        val after = if (s.isToday) maxOf(LocalTime.now(), item.start) else item.end
+        val slot = DayAdjust.suggest(s.items.filter { it.key != item.key }, item.minutes, after) ?: return false
+        applyChanges(s.changes.copy(moves = s.changes.moves + (item.key to slot)))
+        return true
+    }
+
+    fun skip(item: PlanItem) {
+        val c = _state.value.changes
+        if (item.source == ItemSource.EXTRA) item.extra?.let { removeExtra(it.id) }
+        else applyChanges(c.copy(skipped = c.skipped + item.key, moves = c.moves - item.key))
+    }
+
+    /** Back to the plan's own time (undoes a move or a skip). */
+    fun restore(key: String) {
+        val c = _state.value.changes
+        applyChanges(c.copy(skipped = c.skipped - key, moves = c.moves - key))
     }
 
     fun shiftDay(days: Long) = show(_state.value.date.plusDays(days))

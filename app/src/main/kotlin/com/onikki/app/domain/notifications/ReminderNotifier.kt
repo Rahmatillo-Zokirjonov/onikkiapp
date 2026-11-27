@@ -30,6 +30,9 @@ enum class ReminderChannel(
     FINANCE("finance", "Moliya", "Qarz qaytarish muddati"),
     LEARNING("learning", "So'z zanjiri", "Kun davomida zanjirdan bitta so'z", NotificationManager.IMPORTANCE_DEFAULT),
     DAY_PLAN("day_plan", "Kunlik reja", "Ertalab bugungi reja va mavzular"),
+    PLAN("plan", "Reja bloklari — oddiy", "Blok boshlanganda, ekranga chiqmaydi", NotificationManager.IMPORTANCE_DEFAULT),
+    PLAN_IMPORTANT("plan_important", "Reja bloklari — muhim", "Ochiq ilova ustida banner"),
+    PLAN_URGENT("plan_urgent", "Reja bloklari — juda muhim", "Budilnikdek to'liq ekran"),
     // One channel per note priority: the level is exactly the channel's importance, and the user can
     // still tune each level separately in Android's own notification settings.
     NOTES("notes", "Qaydlar — oddiy", "Ovoz bilan, lekin ekranga chiqmaydi", NotificationManager.IMPORTANCE_DEFAULT),
@@ -47,7 +50,7 @@ object ReminderNotifier {
             manager.createNotificationChannel(
                 NotificationChannel(channel.id, channel.title, channel.importance).apply {
                     description = channel.description
-                    if (channel == ReminderChannel.NOTES_URGENT) {
+                    if (channel == ReminderChannel.NOTES_URGENT || channel == ReminderChannel.PLAN_URGENT) {
                         setSound(
                             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
                             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()

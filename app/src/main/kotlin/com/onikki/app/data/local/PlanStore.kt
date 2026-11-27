@@ -2,6 +2,12 @@ package com.onikki.app.data.local
 
 import android.content.Context
 import android.net.Uri
+import com.onikki.app.domain.plan.DayAdjust
+import com.onikki.app.domain.plan.DayBlock
+import com.onikki.app.domain.plan.DayChanges
+import com.onikki.app.domain.plan.DayChangesCodec
+import com.onikki.app.domain.plan.NotifyLevel
+import com.onikki.app.domain.plan.PlanItem
 import com.onikki.app.domain.plan.StudyPlan
 import com.onikki.app.domain.plan.StudyPlanCodec
 import com.onikki.app.domain.plan.StudyPlanParser
@@ -55,6 +61,40 @@ class PlanStore(context: Context) {
         val edit = prefs.edit().putString("writing_$date", text)
         if (feedback != null) edit.putString("writing_fb_$date", feedback)
         edit.apply()
+    }
+
+    // ------------------------------------------------------------ the day as it really goes
+
+    suspend fun dayChanges(date: LocalDate): DayChanges = withContext(Dispatchers.IO) {
+        val f = File(dir, "plan_day_$date.tsv")
+        if (f.exists()) DayChangesCodec.decode(f.readText()) else DayChanges()
+    }
+
+    suspend fun saveDayChanges(date: LocalDate, changes: DayChanges) = withContext(Dispatchers.IO) {
+        File(dir, "plan_day_$date.tsv").writeText(DayChangesCodec.encode(changes))
+    }
+
+    /** The day's items: the plan with that date's extra tasks, moves and skips. */
+    suspend fun itemsOn(plan: StudyPlan, date: LocalDate): List<PlanItem> =
+        DayAdjust.apply(StudyPlanParser.layout(plan.blocksOn(date)), dayChanges(date))
+
+    /** A plan block's level (the same block every week), or the default for its kind. */
+    fun level(date: LocalDate, item: PlanItem): NotifyLevel {
+        item.extra?.let { return it.level }
+        val b = item.block ?: return NotifyLevel.OFF
+        return prefs.getString("level_${DayAdjust.levelKey(date.dayOfWeek, b)}", null)
+            ?.let { runCatching { NotifyLevel.valueOf(it) }.getOrNull() } ?: NotifyLevel.default(b.block.kind)
+    }
+
+    fun setLevel(date: LocalDate, block: DayBlock, level: NotifyLevel) {
+        prefs.edit().putString("level_${DayAdjust.levelKey(date.dayOfWeek, block)}", level.name).apply()
+    }
+
+    /** All block notifications at once. */
+    fun blockNotify(): Boolean = prefs.getBoolean("block_notify", true)
+
+    fun setBlockNotify(on: Boolean) {
+        prefs.edit().putBoolean("block_notify", on).apply()
     }
 
     /** The 06:00 "bugungi reja" notification. */

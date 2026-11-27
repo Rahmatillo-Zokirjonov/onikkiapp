@@ -82,6 +82,16 @@
             android:theme="@style/Theme.OnIkki" />
 
         <activity
+            android:name=".ui.plan.PlanAlertActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.OnIkki" />
+
+        <activity
             android:name=".ui.notes.NoteAlertActivity"
             android:exported="false"
             android:excludeFromRecents="true"

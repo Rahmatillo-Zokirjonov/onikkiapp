@@ -1,0 +1,160 @@
+package com.onikki.app.domain.plan
+
+import java.time.DayOfWeek
+import java.time.LocalTime
+import java.time.temporal.ChronoUnit
+
+/** How loudly a block announces itself when it starts. URGENT covers the screen like an alarm. */
+enum class NotifyLevel(val label: String, val icon: String) {
+    OFF("O'chiq", "🔕"),
+    NORMAL("Oddiy", "🔔"),
+    IMPORTANT("Muhim", "📣"),
+    URGENT("Juda muhim", "🚨");
+
+    companion object {
+        /** Out of the box: classes matter most, meals and rest stay quiet. */
+        fun default(kind: BlockKind): NotifyLevel = when (kind) {
+            BlockKind.CLASS -> IMPORTANT
+            BlockKind.FOOD, BlockKind.REST, BlockKind.SLEEP -> OFF
+            else -> NORMAL
+        }
+    }
+}
+
+/** A task the day brought that the plan didn't have ("kutilmagan ish"). */
+data class ExtraTask(val id: String, val title: String, val start: LocalTime, val end: LocalTime, val level: NotifyLevel = NotifyLevel.IMPORTANT)
+
+/** What the user changed on one date: extra tasks, blocks moved to another time, blocks left out. */
+data class DayChanges(
+    val extras: List<ExtraTask> = emptyList(),
+    val moves: Map<String, Pair<LocalTime, LocalTime>> = emptyMap(),
+    val skipped: Set<String> = emptySet()
+)
+
+enum class ItemSource { PLAN, MOVED, EXTRA }
+
+/** One line of the adjusted day. [key] is stable for a plan block (its time and title in the plan). */
+data class PlanItem(
+    val key: String,
+    val title: String,
+    val kind: BlockKind?,
+    val start: LocalTime,
+    val end: LocalTime,
+    val source: ItemSource,
+    val block: DayBlock? = null,
+    val extra: ExtraTask? = null,
+    val conflict: Boolean = false
+) {
+    val minutes: Long get() = ChronoUnit.MINUTES.between(start, end).coerceAtLeast(0)
+    /** Free time ("Dam olish", "Bo'sh vaqt") that other things may take. */
+    val free: Boolean get() = source == ItemSource.PLAN && kind == BlockKind.REST
+    fun overlaps(s: LocalTime, e: LocalTime): Boolean = start.isBefore(e) && s.isBefore(end)
+    fun isNow(now: LocalTime): Boolean = !now.isBefore(start) && now.isBefore(end)
+}
+
+/** A plan block that a new task pushes out, with where it could go instead. */
+data class Displaced(val item: PlanItem, val suggestion: Pair<LocalTime, LocalTime>?)
+
+/**
+ * The day as it really goes: the plan, with extra tasks added, blocks moved or left out, and the free
+ * time trimmed around whatever took it. Suggests where a pushed-out block can move. Pure.
+ */
+object DayAdjust {
+    /** Free time shorter than this isn't shown or offered. */
+    const val MIN_FREE = 10L
+
+    fun key(b: DayBlock): String = "${StudyPlanParserTime.hhmm(b.start)}|${b.block.title}"
+
+    /** The id a block's notification level is saved under: the same block every week. */
+    fun levelKey(day: DayOfWeek, b: DayBlock): String = "${day.value}|${key(b)}"
+
+    fun apply(blocks: List<DayBlock>, changes: DayChanges): List<PlanItem> {
+        val plan = blocks.filter { key(it) !in changes.skipped }.map { b ->
+            val k = key(b)
+            val moved = changes.moves[k]
+            if (moved != null) PlanItem(k, b.block.title, b.block.kind, moved.first, moved.second, ItemSource.MOVED, block = b)
+            else PlanItem(k, b.block.title, b.block.kind, b.start, b.end, ItemSource.PLAN, block = b)
+        }
+        val extras = changes.extras.map { PlanItem("x:${it.id}", it.title, null, it.start, it.end, ItemSource.EXTRA, extra = it) }
+        val taken = (plan.filter { it.source == ItemSource.MOVED } + extras)
+        // Free time gives way to what was put into it.
+        val trimmed = plan.flatMap { item ->
+            if (!item.free) listOf(item) else cut(item, taken)
+        }
+        val all = (trimmed + extras).sortedWith(compareBy({ it.start }, { it.end }))
+        val busy = all.filter { !it.free }
+        return all.map { item ->
+            if (item.free) item
+            else item.copy(conflict = busy.any { it !== item && it.overlaps(item.start, item.end) })
+        }
+    }
+
+    /** [item] minus the parts [taken] covers; pieces shorter than [MIN_FREE] minutes are dropped. */
+    private fun cut(item: PlanItem, taken: List<PlanItem>): List<PlanItem> {
+        var pieces = listOf(item.start to item.end)
+        taken.filter { it.overlaps(item.start, item.end) }.forEach { t ->
+            pieces = pieces.flatMap { (s, e) ->
+                if (!(t.start.isBefore(e) && s.isBefore(t.end))) listOf(s to e)
+                else listOfNotNull((s to t.start).takeIf { t.start.isAfter(s) }, (t.end to e).takeIf { t.end.isBefore(e) })
+            }
+        }
+        return pieces.filter { ChronoUnit.MINUTES.between(it.first, it.second) >= MIN_FREE }
+            .mapIndexed { i, (s, e) -> item.copy(key = if (i == 0) item.key else "${item.key}#$i", start = s, end = e) }
+    }
+
+    /** The plan blocks a task from [start] to [end] would push out (free time doesn't count). */
+    fun displaced(day: List<PlanItem>, start: LocalTime, end: LocalTime, after: LocalTime): List<Displaced> {
+        val hit = day.filter { it.source != ItemSource.EXTRA && !it.free && it.kind != BlockKind.SLEEP && it.overlaps(start, end) }
+        // Each suggestion takes its slot, so two pushed-out blocks don't get the same free time.
+        val taken = ArrayList<Pair<LocalTime, LocalTime>>()
+        taken += start to end
+        return hit.map { item ->
+            val slot = suggest(day, item.minutes, maxOf(after, end), taken)
+            slot?.let { taken += it }
+            Displaced(item, slot)
+        }
+    }
+
+    /** The earliest free time from [after] that fits [minutes], avoiding [taken]. */
+    fun suggest(day: List<PlanItem>, minutes: Long, after: LocalTime, taken: List<Pair<LocalTime, LocalTime>> = emptyList()): Pair<LocalTime, LocalTime>? {
+        day.filter { it.free }.forEach { f ->
+            var s = maxOf(f.start, after)
+            // Skip past anything already taken inside this free time.
+            taken.sortedBy { it.first }.forEach { (ts, te) -> if (ts.isBefore(s.plusMinutes(minutes)) && s.isBefore(te)) s = maxOf(s, te) }
+            val e = s.plusMinutes(minutes)
+            if (!e.isAfter(f.end) && e.isAfter(s)) return s to e
+        }
+        return null
+    }
+}
+
+/** Shared time formatting for the plan code. */
+object StudyPlanParserTime {
+    fun hhmm(t: LocalTime): String = "%02d:%02d".format(t.hour, t.minute)
+}
+
+/** A day's changes as text lines, for a small file per date. */
+object DayChangesCodec {
+    fun encode(c: DayChanges): String = buildString {
+        c.extras.forEach { x -> appendLine(listOf("X", x.id, x.title.replace('\t', ' ').replace('\n', ' '), x.start, x.end, x.level.name).joinToString("\t")) }
+        c.moves.forEach { (k, v) -> appendLine(listOf("M", k, v.first, v.second).joinToString("\t")) }
+        c.skipped.forEach { appendLine("S\t$it") }
+    }
+
+    fun decode(text: String): DayChanges {
+        val extras = ArrayList<ExtraTask>()
+        val moves = LinkedHashMap<String, Pair<LocalTime, LocalTime>>()
+        val skipped = LinkedHashSet<String>()
+        text.lineSequence().forEach { line ->
+            val f = line.split('\t')
+            runCatching {
+                when (f[0]) {
+                    "X" -> extras += ExtraTask(f[1], f[2], LocalTime.parse(f[3]), LocalTime.parse(f[4]), NotifyLevel.valueOf(f[5]))
+                    "M" -> moves[f[1]] = LocalTime.parse(f[2]) to LocalTime.parse(f[3])
+                    "S" -> skipped += f[1]
+                }
+            }
+        }
+        return DayChanges(extras, moves, skipped)
+    }
+}
