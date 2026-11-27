@@ -14,3 +14,18 @@ enum class AiModel(val id: String, val label: String, val price: String, val not
         fun of(id: String?): AiModel = entries.firstOrNull { it.id == id } ?: DEFAULT
     }
 }
+
+/**
+ * How hard the model thinks (`output_config.effort`) — the main token lever. One setting for every
+ * AI feature; LOW is the default (short tasks: word lists, checks, quizzes don't need more).
+ */
+enum class AiEffort(val id: String, val label: String, val note: String) {
+    LOW("low", "Tejamkor", "Eng kam token — kundalik vazifalar uchun yetarli (tavsiya)"),
+    MEDIUM("medium", "O'rtacha", "Biroz chuqurroq o'ylaydi · ~1.5–2 barobar ko'proq token"),
+    HIGH("high", "Chuqur", "Eng puxta javob · ~3–4 barobar ko'proq token");
+
+    companion object {
+        val DEFAULT = LOW
+        fun of(id: String?): AiEffort = entries.firstOrNull { it.id == id } ?: DEFAULT
+    }
+}

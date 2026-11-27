@@ -106,6 +106,7 @@ class BankSmsViewModel(application: Application) : AndroidViewModel(application)
                     message = when (result) {
                         is SmsImportResult.Imported -> "Qo'shildi"
                         is SmsImportResult.Cancelled -> if (result.removed != null) "Bekor qilingan to'lov o'chirildi" else "Mos to'lov topilmadi"
+                        is SmsImportResult.Declined -> "Bu to'lov amalga oshmagan (${result.parsed.declined}) — hisobga qo'shilmadi"
                         SmsImportResult.Duplicate -> "Bu SMS allaqachon qo'shilgan"
                         SmsImportResult.Unrecognized, SmsImportResult.NotBank -> "Tushunilmadi"
                     }

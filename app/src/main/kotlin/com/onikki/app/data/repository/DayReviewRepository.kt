@@ -204,7 +204,7 @@ class DayReviewRepository(
         val apiKey = apiKeyStore.apiKey.first()
         if (apiKey.isNullOrBlank() || !hasInternet()) return AiInsightStatus.NotAttempted
         val goals = aiRepository?.snapshot(setOf(AiRepository.Section.GOALS))?.let { "\n\nMaqsadlar holati (tavsiyalardan biri faol bosqichga oid bo'lsin, agar bo'lsa):\n$it" }.orEmpty()
-        return when (val result = ClaudeApiClient(apiKey, apiKeyStore.model.first()).sendMessage(SYSTEM_PROMPT, buildStatsMessage(stats, review, unfinished) + goals)) {
+        return when (val result = ClaudeApiClient(apiKey, apiKeyStore.model.first(), apiKeyStore.effort.first()).sendMessage(SYSTEM_PROMPT, buildStatsMessage(stats, review, unfinished) + goals)) {
             is ClaudeResult.Success -> AiInsightStatus.Success(parseInsight(result.text), result.text)
             is ClaudeResult.Error -> AiInsightStatus.Failed(result.message)
         }
@@ -215,7 +215,7 @@ class DayReviewRepository(
         if (apiKey.isNullOrBlank() || !hasInternet()) return AiAnswerStatus.NotAttempted
         val context = aiRepository?.snapshot(AiRepository.Section.entries.toSet())?.let { "\n\nUmumiy holat:\n$it" }.orEmpty()
         val message = "${buildStatsMessage(stats, review, emptyList())}$context\n\nSavol: $question"
-        return when (val result = ClaudeApiClient(apiKey, apiKeyStore.model.first()).sendMessage(FOLLOWUP_SYSTEM_PROMPT, message)) {
+        return when (val result = ClaudeApiClient(apiKey, apiKeyStore.model.first(), apiKeyStore.effort.first()).sendMessage(FOLLOWUP_SYSTEM_PROMPT, message)) {
             is ClaudeResult.Success -> AiAnswerStatus.Success(result.text.trim())
             is ClaudeResult.Error -> AiAnswerStatus.Failed(result.message)
         }

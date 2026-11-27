@@ -316,6 +316,7 @@ private fun PasteTester(viewModel: BankSmsViewModel) {
                 Text(text = "Tushunilmadi", color = colors.warmAccent, fontSize = 13.sp, fontFamily = OnIkkiFontFamily)
             } else {
                 val lines = listOfNotNull(
+                    parsed.declined?.let { "⛔ Amalga oshmagan: $it — hisobga qo'shilmaydi" },
                     (if (parsed.isCancellation) "Bekor qilish · " else "") + (if (parsed.type == TransactionType.KIRIM) "Kirim" else "Chiqim"),
                     "Summa: " + String.format(Locale.US, "%,.2f", parsed.amount).replace(',', ' ') + " ${parsed.currency}",
                     parsed.cardDigits?.let { "Karta: *$it" },
@@ -323,7 +324,7 @@ private fun PasteTester(viewModel: BankSmsViewModel) {
                     parsed.time?.let { "Vaqt: %02d.%02d.%d %02d:%02d".format(it.dayOfMonth, it.monthValue, it.year, it.hour, it.minute) }
                 )
                 lines.forEach { Text(text = it, color = colors.text, fontSize = 13.sp, fontFamily = OnIkkiFontFamily) }
-                OnIkkiButton(text = "Moliya'ga qo'shish", onClick = { viewModel.importPasted(text); text = "" }, modifier = Modifier.fillMaxWidth())
+                if (!parsed.isDeclined) OnIkkiButton(text = "Moliya'ga qo'shish", onClick = { viewModel.importPasted(text); text = "" }, modifier = Modifier.fillMaxWidth())
             }
         }
         Text(

@@ -16,8 +16,15 @@ data class ParsedBankSms(
     val city: String?,
     val time: LocalDateTime?,
     /** "BEKOR QILINDI: To'lov: …" — the bank reversed an earlier operation with the same details. */
-    val isCancellation: Boolean = false
-)
+    val isCancellation: Boolean = false,
+    /**
+     * Why the operation did NOT go through ("OTKAZANO. NEDOSTATOCHNO SREDSTV", "declined", wrong PIN …),
+     * or null when it did. A declined operation moves no money and must never become a transaction.
+     */
+    val declined: String? = null
+) {
+    val isDeclined: Boolean get() = declined != null
+}
 
 /**
  * Heuristic parser for Uzbek bank card SMS (Uzcard/Humo/Visa virtual cards; English, Russian and
@@ -44,17 +51,72 @@ object BankSmsParser {
 
     private val INCOME_WORDS = listOf(
         "credit", "popolnenie", "пополнение", "zachislenie", "зачисление", "postuplenie", "поступление",
-        "to'ldirish", "toldirish", "tushum", "kirim", "o'tkazma qabul", "kartaga o'tkazma", "kartaga o‘tkazma",
+        "to'ldirish", "toldirish", "tushum", "kirim", "o'tkazma qabul", "otkazma qabul", "kartaga o'tkazma", "kartaga o‘tkazma", "kartaga otkazma",
         "perevod na kartu", "received", "refund", "vozvrat", "возврат"
     )
     private val EXPENSE_WORDS = listOf(
         "debit", "pokupka", "покупка", "oplata", "оплата", "spisanie", "списание", "xarid", "to'lov", "tolov",
         "snyatie", "снятие", "yechib", "yechish", "chiqim", "purchase", "payment", "withdrawal", "perevod s karty",
-        "kartadan o'tkazma", "kartadan o‘tkazma"
+        "kartadan o'tkazma", "kartadan o‘tkazma", "kartadan otkazma"
     )
     // "P2P" alone says nothing about direction ("Kartaga o'tkazma: BEEPUL P2P" is money IN), so it's no keyword.
 
-    private val CANCELLATION = Regex("""^\s*(bekor qilindi|otmena|отмена|reversal|cancel+ed|vozvrat operatsii)\b""", RegexOption.IGNORE_CASE)
+    /**
+     * Signs the operation failed, matched on the text with spaces and dots removed (banks split words:
+     * "NEDOSTATOCHN O SREDSTV"). Such an SMS still carries "-5.60 USD", so this is checked for every one.
+     * Only explicit failure words — "Successful authorization" must not match.
+     */
+    private val DECLINED = listOf(
+        "nedostatoch" to "mablag' yetarli emas",
+        "недостаточ" to "mablag' yetarli emas",
+        "insufficient" to "mablag' yetarli emas",
+        "yetarliemas" to "mablag' yetarli emas",
+        // Russian "otkazano" / "otkaz v operatsii" — not Uzbek "otkazma" (a transfer!) or "o'tkazildi".
+        "otkazano" to "bank rad etdi",
+        "otkazvoperats" to "bank rad etdi",
+        "otkazoperats" to "bank rad etdi",
+        "отказ" to "bank rad etdi",
+        "declin" to "bank rad etdi",
+        "rejected" to "bank rad etdi",
+        "denied" to "bank rad etdi",
+        "radetil" to "bank rad etdi",
+        "unsuccessful" to "amalga oshmadi",
+        "notsuccessful" to "amalga oshmadi",
+        "failed" to "amalga oshmadi",
+        "neuspeshn" to "amalga oshmadi",
+        "неуспешн" to "amalga oshmadi",
+        "muvaffaqiyatsiz" to "amalga oshmadi",
+        "amalgaoshmadi" to "amalga oshmadi",
+        "bajarilmadi" to "amalga oshmadi",
+        "nevernyypin" to "PIN noto'g'ri",
+        "неверныйpin" to "PIN noto'g'ri",
+        "wrongpin" to "PIN noto'g'ri",
+        "incorrectpin" to "PIN noto'g'ri",
+        "invalidpin" to "PIN noto'g'ri",
+        "pinnoto'g'ri" to "PIN noto'g'ri",
+        "prevyshen" to "limitdan oshdi",
+        "превышен" to "limitdan oshdi",
+        "limitexceeded" to "limitdan oshdi",
+        "limitdanoshdi" to "limitdan oshdi",
+        // The card is blocked — not "summa zablokirovana" (a hold, the money is taken).
+        "kartazablokirovan" to "karta bloklangan",
+        "картазаблокирован" to "karta bloklangan",
+        "cardblocked" to "karta bloklangan",
+        "kartabloklangan" to "karta bloklangan",
+        "expiredcard" to "karta muddati o'tgan",
+        "cardexpired" to "karta muddati o'tgan"
+    )
+
+    /** Why [text] says the operation didn't go through, or null when it went through. */
+    fun declineReason(text: String): String? {
+        val squeezed = text.lowercase(Locale.ROOT)
+            .replace(Regex("""[‘’ʻʼ`]"""), "'")
+            .replace(Regex("""[\s.\-_:,;!]"""), "")
+        return DECLINED.firstOrNull { squeezed.contains(it.first) }?.second
+    }
+
+    // A reversal is usually the first words ("BEKOR QILINDI: …"); "storno" can stand anywhere.
+    private val CANCELLATION = Regex("""^\s*(bekor qilindi|otmena|отмена|reversal|cancel+ed|vozvrat operatsii)\b|\b(storno|сторно)\b""", RegexOption.IGNORE_CASE)
 
     private val DATE_PATTERNS = listOf(
         Regex("""(\d{2})[.\-/](\d{2})[.\-/](\d{2,4})\s+(\d{1,2}):(\d{2})""")
@@ -73,6 +135,7 @@ object BankSmsParser {
         }
         val card = CARD.find(text)?.groupValues?.get(1)
         val (merchant, city) = merchantAndCity(text, lower, amount.start)
+        val declined = declineReason(text)
         return ParsedBankSms(
             type = type,
             amount = amount.value,
@@ -81,7 +144,8 @@ object BankSmsParser {
             merchant = merchant,
             city = city,
             time = parseTime(text),
-            isCancellation = CANCELLATION.containsMatchIn(text)
+            isCancellation = declined == null && CANCELLATION.containsMatchIn(text),
+            declined = declined
         )
     }
 

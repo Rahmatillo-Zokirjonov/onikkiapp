@@ -178,7 +178,7 @@ class AiRepository(private val context: Context, private val db: AppDatabase) {
         val key = keyStore.apiKey.first()
         if (key.isNullOrBlank()) return AiOutcome.NoKey
         if (!hasInternet()) return AiOutcome.Offline
-        return block(ClaudeApiClient(key, keyStore.model.first()))
+        return block(ClaudeApiClient(key, keyStore.model.first(), keyStore.effort.first()))
     }
 
     // ------------------------------------------------------------ features
@@ -309,7 +309,7 @@ class AiRepository(private val context: Context, private val db: AppDatabase) {
 
     /** [count] words on [topic] for the day's vocabulary block, in the import format. */
     suspend fun writeTopicWords(topic: String, count: Int, avoid: List<String>): AiOutcome<List<com.onikki.app.domain.vocab.ImportedWord>> = call { client ->
-        val message = "Topic: $topic\nNumber of words: $count\nAvoid: ${avoid.take(200).joinToString(", ").ifBlank { "-" }}"
+        val message = "Topic: $topic\nNumber of words: $count\nAvoid: ${avoid.takeLast(80).joinToString(", ").ifBlank { "-" }}"
         when (val r = client.sendMessage(TOPIC_WORDS_SYSTEM, message, maxTokens = 4000)) {
             is ClaudeResult.Error -> AiOutcome.Failed(r.message)
             is ClaudeResult.Success -> com.onikki.app.domain.vocab.VocabImport.parse(r.text).takeIf { it.isNotEmpty() }?.let { AiOutcome.Ok(it) }

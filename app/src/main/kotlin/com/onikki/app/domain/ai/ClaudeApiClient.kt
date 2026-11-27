@@ -36,7 +36,12 @@ data class ChatTurn(val fromUser: Boolean, val text: String)
  * thinking counts toward `max_tokens`, so limits here are sized for thinking + reply, and replies are
  * read by block type.
  */
-class ClaudeApiClient(private val apiKey: String, private val model: AiModel = AiModel.DEFAULT) {
+class ClaudeApiClient(
+    private val apiKey: String,
+    private val model: AiModel = AiModel.DEFAULT,
+    /** The user's effort setting; when set it replaces each call's own default. */
+    private val effortSetting: AiEffort? = null
+) {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -61,7 +66,7 @@ class ClaudeApiClient(private val apiKey: String, private val model: AiModel = A
         try {
             // Haiku 4.5 has no effort setting (it would be a 400), so it's only sent where it's accepted.
             val outputConfig = JSONObject()
-            if (model.effort) outputConfig.put("effort", effort)
+            if (model.effort) outputConfig.put("effort", effortSetting?.id ?: effort)
             if (jsonSchema != null) outputConfig.put("format", JSONObject().put("type", "json_schema").put("schema", jsonSchema))
             val messages = JSONArray()
             turns.forEach { turn -> messages.put(JSONObject().put("role", if (turn.fromUser) "user" else "assistant").put("content", turn.text)) }

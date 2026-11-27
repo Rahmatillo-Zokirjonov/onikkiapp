@@ -25,6 +25,8 @@ import kotlin.math.roundToLong
 sealed class SmsImportResult {
     data class Imported(val transaction: Transaction, val account: Account, val parsed: ParsedBankSms) : SmsImportResult()
     data class Cancelled(val removed: Transaction?) : SmsImportResult()
+    /** The bank refused the operation (no money moved) — kept in the log, never a transaction. */
+    data class Declined(val parsed: ParsedBankSms) : SmsImportResult()
     data object Duplicate : SmsImportResult()
     data object Unrecognized : SmsImportResult()
     data object NotBank : SmsImportResult()
@@ -51,6 +53,11 @@ class BankSmsImporter(private val context: Context) {
             if (!looksLikeBank.containsMatchIn(body)) return SmsImportResult.NotBank
             dao.insert(SmsImport(hash, sender, body, receivedAt, SmsImportStatus.UNRECOGNIZED))
             return SmsImportResult.Unrecognized
+        }
+
+        if (parsed.isDeclined) {
+            dao.insert(SmsImport(hash, sender, body, receivedAt, SmsImportStatus.DISMISSED))
+            return SmsImportResult.Declined(parsed)
         }
 
         val settings = BankSmsSettingsStore(context).settings.first()

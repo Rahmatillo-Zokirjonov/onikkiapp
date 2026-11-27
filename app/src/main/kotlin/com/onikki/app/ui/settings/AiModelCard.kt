@@ -48,6 +48,7 @@ fun AiModelCard() {
     val scope = rememberCoroutineScope()
     val model by store.model.collectAsState(initial = AiModel.DEFAULT)
     val key by store.apiKey.collectAsState(initial = null)
+    val effort by store.effort.collectAsState(initial = com.onikki.app.domain.ai.AiEffort.DEFAULT)
     var testing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
@@ -82,6 +83,28 @@ fun AiModelCard() {
                 }
             }
         }
+        Text(text = "Fikrlash darajasi (effort)", color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, fontFamily = OnIkkiFontFamily, modifier = Modifier.padding(top = 6.dp))
+        if (!model.effort) {
+            Text(text = "${model.label} da bu sozlama yo'q — u doim tez va qisqa javob beradi.", color = colors.text.muted(0.55f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
+        } else {
+            com.onikki.app.domain.ai.AiEffort.entries.forEach { e ->
+                val on = e == effort
+                Row(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        .background(if (on) colors.accent.copy(alpha = 0.12f) else colors.background)
+                        .border(BorderStroke(if (on) 1.5.dp else 1.dp, if (on) colors.accent else colors.cardBorder), RoundedCornerShape(14.dp))
+                        .clickable { scope.launch { store.setEffort(e); result = null } }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(text = if (on) "◉" else "○", color = if (on) colors.accent else colors.text.muted(0.4f), fontSize = 18.sp, modifier = Modifier.padding(end = 10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = e.label, color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = OnIkkiFontFamily)
+                        Text(text = e.note, color = colors.text.muted(0.55f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
+                    }
+                }
+            }
+        }
         if (key.isNullOrBlank()) {
             Text(text = "Avval yuqorida Claude API kalitini kiriting", color = colors.warmAccent, fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
         } else {
@@ -93,7 +116,7 @@ fun AiModelCard() {
                         result = null
                         val started = System.currentTimeMillis()
                         result = when (val r = ai.testConnection()) {
-                            is AiOutcome.Ok -> true to "✓ Ishlayapti · ${model.label} ${(System.currentTimeMillis() - started) / 100 / 10.0} s da javob berdi: \"${r.value.take(120)}\""
+                            is AiOutcome.Ok -> true to "✓ Ishlayapti · ${model.label}" + (if (model.effort) " · ${effort.label}" else "") + " · ${(System.currentTimeMillis() - started) / 100 / 10.0} s da javob berdi: \"${r.value.take(120)}\""
                             is AiOutcome.Failed -> false to "✗ ${r.message}"
                             AiOutcome.NoKey -> false to "✗ Kalit kiritilmagan"
                             AiOutcome.Offline -> false to "✗ Internet yo'q"
