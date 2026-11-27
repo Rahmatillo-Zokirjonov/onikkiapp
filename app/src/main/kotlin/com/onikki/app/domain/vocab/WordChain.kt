@@ -6,6 +6,25 @@ import java.time.temporal.ChronoUnit
 enum class ChainDayState { DONE, TODAY, MISSED, FUTURE }
 
 /**
+ * How the chain grows. Without [perDay] the [goal] is spread evenly over the [days]. With it, from day
+ * [switchDay] on, [perDay] new words come each day on top of the [base] reached before (the words
+ * learned under the earlier rule stay where they were), until the goal; the days after are review days.
+ */
+data class ChainRule(val goal: Int, val days: Int, val perDay: Int? = null, val switchDay: Int = 1, val base: Int = 0) {
+    fun reached(day: Int): Int = when {
+        day <= 0 -> 0
+        perDay == null -> WordChain.reached(day, days, goal)
+        day < switchDay -> minOf(WordChain.reached(day, days, goal), base)
+        else -> minOf(goal, base + perDay * (day - switchDay + 1))
+    }
+
+    fun newCount(day: Int): Int = reached(day) - reached(day - 1)
+
+    /** The first day the chain is complete (null if it isn't by the last day). */
+    fun goalDay(): Int? = (1..days).firstOrNull { reached(it) >= goal }
+}
+
+/**
  * One day of the chain: [expected] new words join it (the goal spread evenly over the days), [total] the
  * chain's length by the end of the day; [words] may be short if the list runs out.
  */
@@ -44,6 +63,9 @@ object WordChain {
 
     /** How many new words day [day] brings. */
     fun newCount(day: Int, days: Int, goal: Int): Int = reached(day, days, goal) - reached(day - 1, days, goal)
+
+    fun wordsFor(day: Int, pool: List<ImportedWord>, rule: ChainRule): List<ImportedWord> =
+        if (day <= 0) emptyList() else pool.drop(rule.reached(day - 1)).take(rule.newCount(day))
 
     /** Day [day]'s new words: the next ones of [pool] after the earlier days'. */
     fun wordsFor(day: Int, pool: List<ImportedWord>, days: Int, goal: Int): List<ImportedWord> =
@@ -87,22 +109,19 @@ object WordChain {
     }
 
     /** The first day the list can't fill (null if it covers the whole chain). */
-    fun firstShortDay(start: LocalDate, pool: List<ImportedWord>, goal: Int): Int? {
-        val days = totalDays(start)
-        return (1..days).firstOrNull { reached(it, days, goal) > pool.size }
-    }
+    fun firstShortDay(start: LocalDate, pool: List<ImportedWord>, rule: ChainRule): Int? =
+        (1..totalDays(start)).firstOrNull { rule.reached(it) > pool.size }
 
-    fun days(start: LocalDate, today: LocalDate, done: Set<Int>, pool: List<ImportedWord>, goal: Int): List<ChainDay> {
+    fun days(start: LocalDate, today: LocalDate, done: Set<Int>, pool: List<ImportedWord>, rule: ChainRule): List<ChainDay> {
         val current = dayNumber(start, today)
-        val days = totalDays(start)
-        return (1..days).map { n ->
+        return (1..totalDays(start)).map { n ->
             val state = when {
                 n in done -> ChainDayState.DONE
                 n == current -> ChainDayState.TODAY
                 n < current -> ChainDayState.MISSED
                 else -> ChainDayState.FUTURE
             }
-            ChainDay(n, start.plusDays((n - 1).toLong()), wordsFor(n, pool, days, goal), state, reached(n, days, goal), newCount(n, days, goal))
+            ChainDay(n, start.plusDays((n - 1).toLong()), wordsFor(n, pool, rule), state, rule.reached(n), rule.newCount(n))
         }
     }
 

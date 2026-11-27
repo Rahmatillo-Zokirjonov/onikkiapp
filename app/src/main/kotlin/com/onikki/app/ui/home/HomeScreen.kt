@@ -723,7 +723,7 @@ private fun WordChainCard(onClick: () -> Unit) {
     val today = java.time.LocalDate.now()
     val start = prefs.chainStart() ?: today
     val n = com.onikki.app.domain.vocab.WordChain.dayNumber(start, today)
-    val chainDays = com.onikki.app.domain.vocab.WordChain.totalDays(start)
+    val chainRule = com.onikki.app.ui.learn.ChainWords.rule(prefs, start, today)
     val chainGoal = prefs.chainGoal()
     val done = n in prefs.chainDone()
     OnIkkiRowCard(
@@ -733,13 +733,13 @@ private fun WordChainCard(onClick: () -> Unit) {
         Text(text = if (done) "✅" else "🔗", fontSize = 20.sp)
         Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
             Text(
-                text = if (n > 0) "So'z zanjiri · $n-kun" + if (done) " · bajarildi" else " · bugun +${com.onikki.app.domain.vocab.WordChain.newCount(n, chainDays, chainGoal)} ta so'z" else "So'z zanjiri · 15-yanvargacha",
+                text = if (n > 0) "So'z zanjiri · $n-kun" + if (done) " · bajarildi" else " · bugun +${chainRule.newCount(n)} ta so'z" else "So'z zanjiri · 15-yanvargacha",
                 color = colors.text,
                 fontSize = 14.sp,
                 fontFamily = OnIkkiFontFamily
             )
             Text(
-                text = if (n > 0) "Zanjir: ${com.onikki.app.domain.vocab.WordChain.reached(n, chainDays, chainGoal)} / $chainGoal ta so'z · tartib bilan ayting" else "15-yanvargacha $chainGoal ta so'z, har kuni teng",
+                text = if (n > 0) "Zanjir: ${chainRule.reached(n)} / $chainGoal ta so'z · tartib bilan ayting" else "Kuniga ${chainRule.perDay ?: 5} ta yangi so'z, jami $chainGoal ta",
                 color = if (done) colors.text.muted(0.5f) else colors.accent,
                 fontSize = 11.sp,
                 fontFamily = OnIkkiFontFamily

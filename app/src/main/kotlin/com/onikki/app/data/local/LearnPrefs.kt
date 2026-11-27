@@ -95,6 +95,18 @@ class LearnPrefs(context: Context) {
         prefs.edit().putBoolean("chain_notify", on).apply()
     }
 
+    /** New chain words a day (null = the old even spread, before 5-a-day was set up). */
+    fun chainPerDay(): Int? = prefs.getInt("chain_per_day", 0).takeIf { it > 0 }
+
+    /** The day the per-day rule took over, and how many words were reached before it. */
+    fun chainSwitchDate(): java.time.LocalDate? = prefs.getLong("chain_switch_date", Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE }?.let(java.time.LocalDate::ofEpochDay)
+
+    fun chainBase(): Int = prefs.getInt("chain_base", 0)
+
+    fun setChainRule(perDay: Int, switchDate: java.time.LocalDate, base: Int) {
+        prefs.edit().putInt("chain_per_day", perDay).putLong("chain_switch_date", switchDate.toEpochDay()).putInt("chain_base", base).apply()
+    }
+
     /** How many words the chain should have by its end date. */
     fun chainGoal(): Int = prefs.getInt("chain_goal", com.onikki.app.domain.vocab.WordChain.DEFAULT_GOAL)
 

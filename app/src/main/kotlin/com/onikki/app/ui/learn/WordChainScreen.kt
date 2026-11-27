@@ -144,7 +144,7 @@ private fun ChainHome(s: ChainState, speaker: Speaker, viewModel: WordChainViewM
         item { SubScreenHeader(title = "So'z zanjiri", onBack = onBack) }
         item {
             Text(
-                text = "Study Skills topshirig'i: ${uzDate(WordChain.END)}gacha ${s.goal} ta so'z. Zanjir har kuni teng uzayadi — har kuni yangi so'zlarni yodlab yozasiz, butun zanjirni esa tartib bilan (oldinga va orqaga) aytasiz.",
+                text = "Study Skills topshirig'i: ${s.goal} ta so'zni ketma-ket yodlash. Kuniga ${s.perDay} ta yangi so'z" + (s.goalDate?.let { " — ${uzDate(it)}da hammasi tugaydi" } ?: "") + ", keyin ${uzDate(WordChain.END)}gacha har kuni zanjirni tasodifiy joydan boshlab aytasiz (oldinga va orqaga).",
                 color = colors.text.muted(0.6f),
                 fontSize = 13.sp,
                 fontFamily = OnIkkiFontFamily
@@ -163,6 +163,16 @@ private fun ChainHome(s: ChainState, speaker: Speaker, viewModel: WordChainViewM
                 }
                 if (day == null) {
                     Text(text = if (s.finishedAll) "Zanjir tugadi! 🎉" else "Zanjir ${uzDate(s.start)} boshlanadi", color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = OnIkkiFontFamily)
+                } else if (day.expected == 0) {
+                    // After the goal: review days — the whole chain from a random point.
+                    Text(text = "Bugun takrorlash kuni 🔁" + if (day.state == ChainDayState.DONE) " ✓" else "", color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = OnIkkiFontFamily)
+                    Text(
+                        text = "Yangi so'z yo'q. Zanjirni (${s.learnedWords.size} ta so'z) tasodifiy joydan boshlab 20 ta so'z ayting — 80% to'g'ri bo'lsa kun bajariladi.",
+                        color = colors.text.muted(0.6f),
+                        fontSize = 13.sp,
+                        fontFamily = OnIkkiFontFamily
+                    )
+                    OnIkkiButton(text = "🔀 Tasodifiy joydan aytish", onClick = viewModel::startReviewRun, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp))
                 } else {
                     Text(
                         text = "Bugun +${day.expected} ta yangi so'z" + if (day.state == ChainDayState.DONE) " ✓" else "",
@@ -211,10 +221,23 @@ private fun ChainHome(s: ChainState, speaker: Speaker, viewModel: WordChainViewM
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(text = "Maqsad: ${s.goal} ta so'z", color = colors.text, fontSize = 14.sp, fontFamily = OnIkkiFontFamily)
-                    Text(text = "${uzDate(WordChain.END)}gacha · kuniga ~${"%.1f".format(s.goal / s.days.size.coerceAtLeast(1).toFloat())} ta", color = colors.text.muted(0.5f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
+                    Text(text = s.goalDate?.let { "${uzDate(it)}da to'ladi, keyin takrorlash" } ?: "${uzDate(WordChain.END)}gacha to'lmaydi — kuniga ko'proq qo'ying", color = colors.text.muted(0.5f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
                 }
                 Text(text = "−10", color = colors.accent, fontSize = 16.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftGoal(-10) }.padding(horizontal = 10.dp, vertical = 4.dp))
                 Text(text = "+10", color = colors.accent, fontSize = 16.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftGoal(10) }.padding(horizontal = 10.dp, vertical = 4.dp))
+            }
+        }
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.surface).padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = "Kuniga ${s.perDay} ta yangi so'z", color = colors.text, fontSize = 14.sp, fontFamily = OnIkkiFontFamily)
+                    Text(text = "Bugundan boshlab; o'rganilganlar joyida qoladi", color = colors.text.muted(0.5f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
+                }
+                Text(text = "−", color = colors.accent, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftPerDay(-1) }.padding(horizontal = 12.dp, vertical = 2.dp))
+                Text(text = "+", color = colors.accent, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftPerDay(1) }.padding(horizontal = 12.dp, vertical = 2.dp))
             }
         }
         s.shortDay?.let { d ->
@@ -285,7 +308,7 @@ private fun TableRow(d: ChainDay, open: Boolean, onClick: () -> Unit) {
     ) {
         Text(text = "${d.number}", color = tint, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = OnIkkiFontFamily, modifier = Modifier.weight(0.6f))
         Text(text = uzDate(d.date), color = colors.text.muted(if (faded) 0.4f else 0.65f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily, modifier = Modifier.weight(1.2f))
-        Text(text = "+${d.expected}", color = if (faded) tint else colors.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = OnIkkiFontFamily, modifier = Modifier.weight(0.9f))
+        Text(text = if (d.expected == 0) "🔁" else "+${d.expected}", color = if (faded) tint else colors.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = OnIkkiFontFamily, modifier = Modifier.weight(0.9f))
         Text(text = "${d.total}", color = colors.text.muted(0.6f), fontSize = 13.sp, fontFamily = OnIkkiFontFamily, modifier = Modifier.weight(0.9f))
         Text(
             text = when (d.state) {

@@ -30,6 +30,9 @@ data class ChainState(
     val learnedWords: List<ImportedWord> = emptyList(),
     val weakLinks: Int = 0,
     val goal: Int = WordChain.DEFAULT_GOAL,
+    val perDay: Int = ChainWords.DEFAULT_PER_DAY,
+    /** The day the last new words come; the days after it are for review. */
+    val goalDate: LocalDate? = null,
     val loaded: Boolean = false
 ) {
     val todayDay: ChainDay? get() = days.getOrNull(today - 1)
@@ -130,10 +133,13 @@ class WordChainViewModel(application: Application) : AndroidViewModel(applicatio
         val done = prefs.chainDone()
         val n = WordChain.dayNumber(start, today)
         val goal = prefs.chainGoal()
-        val learned = chain.take(WordChain.reached(n, WordChain.totalDays(start), goal))
+        val rule = ChainWords.rule(prefs, start, today)
+        val learned = chain.take(rule.reached(n))
         _state.value = ChainState(
-            start, n, WordChain.days(start, today, done, chain, goal), done, WordChain.streak(done, n),
-            shortDay = WordChain.firstShortDay(start, chain, goal), learnedWords = learned,
+            start, n, WordChain.days(start, today, done, chain, rule), done, WordChain.streak(done, n),
+            shortDay = WordChain.firstShortDay(start, chain, rule), learnedWords = learned,
+            perDay = rule.perDay ?: ChainWords.DEFAULT_PER_DAY,
+            goalDate = rule.goalDay()?.let { start.plusDays((it - 1).toLong()) },
             weakLinks = prefs.chainWeak().size, goal = goal, loaded = true
         )
         _seqConfig.update { c -> c.copy(start = c.start?.takeIf { it < learned.size }) }
@@ -155,6 +161,15 @@ class WordChainViewModel(application: Application) : AndroidViewModel(applicatio
     /** Changes the goal (words by the end date) by [delta]; the days' shares follow. */
     fun shiftGoal(delta: Int) {
         prefs.setChainGoal((prefs.chainGoal() + delta).coerceIn(10, 2000))
+        refresh()
+    }
+
+    /** New words a day from today on (what's learned so far stays). */
+    fun shiftPerDay(delta: Int) {
+        val start = prefs.chainStart() ?: LocalDate.now()
+        val today = LocalDate.now()
+        val next = (ChainWords.rule(prefs, start, today).perDay ?: ChainWords.DEFAULT_PER_DAY) + delta
+        ChainWords.setPerDay(prefs, start, today, next.coerceIn(1, 30))
         refresh()
     }
 
@@ -195,7 +210,17 @@ class WordChainViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setSeqConfig(transform: (SeqConfig) -> SeqConfig) = _seqConfig.update(transform)
 
+    /** Review day: 20 words from a random point, either way; 80% right marks the day done. */
+    private var reviewRun = false
+
+    fun startReviewRun() {
+        _seqConfig.update { it.copy(direction = SeqDirection.MIXED, length = 20, start = null) }
+        startSeq()
+        reviewRun = true
+    }
+
     fun startSeq() {
+        reviewRun = false
         val words = _state.value.learnedWords
         val c = _seqConfig.value
         val plan = ChainSequence.plan(words, c.direction, c.length, c.start, prefs.chainWeak()) ?: return
@@ -242,8 +267,14 @@ class WordChainViewModel(application: Application) : AndroidViewModel(applicatio
             from = to
         }
         prefs.setChainWeak(weak)
-        _seq.value = s.copy(answers = s.answers + new, input = "", hinted = false, heard = heard)
+        val next = s.copy(answers = s.answers + new, input = "", hinted = false, heard = heard)
+        _seq.value = next
         _state.update { it.copy(weakLinks = weak.size) }
+        if (reviewRun && next.finished && next.right * 5 >= next.targets.size * 4) {
+            reviewRun = false
+            prefs.setChainDone(prefs.chainDone() + _state.value.today)
+            refresh()
+        }
     }
 
     fun closeSeq() { _seq.value = null }

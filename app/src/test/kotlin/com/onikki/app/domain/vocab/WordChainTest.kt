@@ -38,11 +38,11 @@ class WordChainTest {
     @Test
     fun shortListIsReported() {
         val start = WordChain.END.minusDays(9) // 10 days
-        assertEquals(6, WordChain.firstShortDay(start, small, 20)) // 2 a day: day 6 needs 12 > 10
-        val day6 = WordChain.days(start, start, emptySet(), small, 20)[5]
+        assertEquals(6, WordChain.firstShortDay(start, small, ChainRule(20, 10))) // 2 a day: day 6 needs 12 > 10
+        val day6 = WordChain.days(start, start, emptySet(), small, ChainRule(20, 10))[5]
         assertFalse(day6.complete)
         assertEquals(12, day6.total)
-        assertNull(WordChain.firstShortDay(start, small, 10))
+        assertNull(WordChain.firstShortDay(start, small, ChainRule(10, 10)))
     }
 
     @Test
@@ -57,7 +57,7 @@ class WordChainTest {
     fun daysUntilJanuary15WithStates() {
         val start = LocalDate.of(2026, 11, 2)
         val today = LocalDate.of(2026, 11, 4)
-        val days = WordChain.days(start, today, setOf(1), WordChain.pool(emptyList()), 150)
+        val days = WordChain.days(start, today, setOf(1), WordChain.pool(emptyList()), ChainRule(150, 75))
         assertEquals(WordChain.END, days.last().date)
         assertEquals(75, days.size)
         assertEquals(150, days.last().total)
@@ -65,6 +65,31 @@ class WordChainTest {
         assertEquals(2, days[2].words.size)
         assertEquals(6, days[2].total)
         assertEquals(3, WordChain.dayNumber(start, today))
+    }
+
+    @Test
+    fun fivePerDayKeepsWhatWasLearnedAndEndsWithReviewDays() {
+        // 2 a day for 25 days (50 words), then 5 a day from day 26 until 150.
+        val rule = ChainRule(goal = 150, days = 75, perDay = 5, switchDay = 26, base = 50)
+        assertEquals(50, rule.reached(25))
+        assertEquals(2, rule.newCount(25))
+        assertEquals(5, rule.newCount(26))
+        assertEquals(55, rule.reached(26))
+        assertEquals(45, rule.goalDay()) // 50 + 5 * 20
+        assertEquals(150, rule.reached(45))
+        assertEquals(0, rule.newCount(46))
+        assertEquals(0, rule.newCount(75))
+        // From the first day: 5, 10, 15 …
+        val fresh = ChainRule(goal = 150, days = 50, perDay = 5)
+        assertEquals(listOf(5, 10, 15), (1..3).map(fresh::reached))
+        assertEquals(30, fresh.goalDay())
+        val pool = WordChain.pool(emptyList())
+        val days = WordChain.days(LocalDate.of(2026, 11, 27), LocalDate.of(2026, 11, 27), emptySet(), pool, fresh)
+        assertEquals(5, days[0].words.size)
+        assertEquals(days[0].words, pool.take(5))
+        assertTrue(days[40].words.isEmpty())
+        assertTrue(days[40].complete)
+        assertNull(ChainRule(150, 10, perDay = 5).goalDay())
     }
 
     @Test
