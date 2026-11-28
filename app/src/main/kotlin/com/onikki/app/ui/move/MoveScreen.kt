@@ -108,12 +108,12 @@ fun MoveRoute() {
     }
 
     LaunchedEffect(refresh, date) {
-        val (pts, steps) = store.day(date)
+        val (pts, steps, beats) = store.day(date)
         val today = date
         val zone = ZoneId.systemDefault()
         // A past day is analysed to its end, today up to now.
         val now = if (date == LocalDate.now()) System.currentTimeMillis() else date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
-        val d = MovementAnalysis.analyse(pts, steps, until = if (pts.isEmpty() && steps.isEmpty()) null else now)
+        val d = MovementAnalysis.analyse(pts, steps, until = if (pts.isEmpty() && steps.isEmpty()) null else now, beats = beats)
         day = d
         track = MovementAnalysis.clean(pts)
         // Plan blocks meant for sitting and focusing (classes, study, English) — what really happened then.
@@ -125,8 +125,8 @@ fun MoveRoute() {
     LaunchedEffect(refresh / 10, date) {
         val end = if (date.isAfter(LocalDate.now().minusDays(6))) LocalDate.now() else date.plusDays(3)
         week = (6 downTo 0).map { end.minusDays(it.toLong()) }.map { dd ->
-            val (p, st) = store.day(dd)
-            val a = MovementAnalysis.analyse(p, st)
+            val (p, st, hb) = store.day(dd)
+            val a = MovementAnalysis.analyse(p, st, beats = hb)
             WeekDay(dd, a.steps, a.meters, a.inactiveMinutes)
         }
     }
@@ -200,6 +200,7 @@ fun MoveRoute() {
 
         if (checks.isNotEmpty()) PlanChecks(checks)
         day?.let { d -> PlacesCard(Places.totals(d.stays, places), onName = { naming = it }) }
+        day?.takeIf { it.gaps.isNotEmpty() }?.let { d -> GapsCard(d) }
         day?.let { d -> Timeline(d, places, focus, onMove = { i -> focus = i; scope.launch { scroll.animateScrollTo(0) } }) }
         if (week.isNotEmpty()) WeekCard(week, date, onPick = { date = it })
         MoveCard {
@@ -386,5 +387,23 @@ private fun PlanChecks(checks: List<BlockCheck>) {
                 }
             }
         }
+    }
+}
+
+/** When nothing was recorded — the phone stopped the app; better said than silently wrong numbers. */
+@Composable
+private fun GapsCard(d: MoveDay) {
+    val colors = LocalOnIkkiColors.current
+    val total = d.gaps.sumOf { (a, b) -> (b - a) / 60_000 }
+    MoveCard {
+        Text(text = "⚠ YOZILMAGAN VAQT · ${durText(total)}", color = colors.warmAccent, style = OnIkkiType.kicker)
+        Text(
+            text = d.gaps.joinToString(" · ") { (a, b) -> "${hmText(a)}–${hmText(b)}" },
+            color = colors.text, fontSize = 13.sp, fontFamily = OnIkkiFontFamily
+        )
+        Text(
+            text = "Bu vaqtlarda telefon ilovani to'xtatgan — joy va qadamlar to'liq emas. Tepadagi \"Batareya sozlamasini ochish\" bilan On ikki'ni cheklovsiz qiling (Xiaomi'da: Avtoishga tushirish ham yoqilsin).",
+            color = colors.text.muted(0.6f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily
+        )
     }
 }

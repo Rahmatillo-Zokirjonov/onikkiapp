@@ -28,9 +28,13 @@ class MoveStore(context: Context) {
     @Synchronized
     fun append(s: StepSample) = fileFor(dateOf(s.t)).appendText(TrackCodec.steps(s) + "\n")
 
-    suspend fun day(date: LocalDate): Pair<List<TrackPoint>, List<StepSample>> = withContext(Dispatchers.IO) {
+    /** "Still running" every few minutes (so a long stay without new fixes is still known). */
+    @Synchronized
+    fun beat(t: Long) = fileFor(dateOf(t)).appendText(TrackCodec.beat(t) + "\n")
+
+    suspend fun day(date: LocalDate): Triple<List<TrackPoint>, List<StepSample>, List<Long>> = withContext(Dispatchers.IO) {
         val f = fileFor(date)
-        if (f.exists()) TrackCodec.decode(f.readText()) else emptyList<TrackPoint>() to emptyList()
+        if (f.exists()) TrackCodec.decode(f.readText()) else Triple(emptyList(), emptyList(), emptyList())
     }
 
     /** Places the user named (Uy, Universitet…). */

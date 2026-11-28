@@ -72,12 +72,16 @@ class MoveTrackingService : Service(), SensorEventListener {
         startSteps()
         armMotion()
         handler.postDelayed(tick, TICK_MS)
+        runCatching { store.beat(System.currentTimeMillis()) }
         store.prune()
+        running = true
+        MoveWatchdog.schedule(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onDestroy() {
+        running = false
         handler.removeCallbacksAndMessages(null)
         runCatching { locationManager?.removeUpdates(coarse) }
         runCatching { locationManager?.removeUpdates(fine) }
@@ -166,7 +170,8 @@ class MoveTrackingService : Service(), SensorEventListener {
         // The counter starts again from 0 after a reboot.
         val delta = if (before < 0 || total < before) 0 else (total - before).toInt()
         if (delta <= 0) return
-        val now = System.currentTimeMillis()
+        // The real moment of the step (a batch arrives later than it was walked).
+        val now = System.currentTimeMillis() - ((android.os.SystemClock.elapsedRealtimeNanos() - event.timestamp) / 1_000_000).coerceIn(0, 10 * 60_000L)
         runCatching { store.append(StepSample(now, delta)) }
         stepsToday += delta
         if (delta >= 8) {
@@ -185,6 +190,8 @@ class MoveTrackingService : Service(), SensorEventListener {
             val now = System.currentTimeMillis()
             if (precise && now - lastMovement > STILL_MS) setPrecise(false)
             checkSitting(now)
+            // Alive and in place: the stay goes on (and gaps show when the phone stopped us).
+            runCatching { store.beat(now) }
             runCatching { NotificationManagerCompat.from(this@MoveTrackingService).notify(NOTIFICATION_ID, notification(status())) }
             handler.postDelayed(this, TICK_MS)
         }
@@ -238,6 +245,9 @@ class MoveTrackingService : Service(), SensorEventListener {
         private const val FINE_MS = 5_000L
         private const val STILL_MS = 5 * 60_000L
         private const val TICK_MS = 5 * 60_000L
+
+        /** Set while the service lives in this process (false again after the phone kills it). */
+        @Volatile var running = false
 
         fun hasLocation(context: Context): Boolean =
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
