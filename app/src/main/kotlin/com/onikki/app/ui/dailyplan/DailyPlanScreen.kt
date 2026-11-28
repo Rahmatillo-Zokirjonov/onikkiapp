@@ -32,6 +32,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import com.onikki.app.ui.components.AddFab
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,20 +63,6 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.temporal.TemporalAdjusters
 
-private sealed class PlanItem(open val time: LocalTime?) {
-    data class TaskItem(val task: Task) : PlanItem(task.time)
-    data class PrayerMarker(val name: String, val markerTime: LocalTime) : PlanItem(markerTime)
-}
-
-private fun groupLabel(time: LocalTime?): String = when {
-    time == null -> "Vaqt belgilanmagan"
-    time.hour < 12 -> "Ertalab"
-    time.hour < 18 -> "Kunduzi"
-    else -> "Kechqurun"
-}
-
-private val GROUP_ORDER = listOf("Vaqt belgilanmagan", "Ertalab", "Kunduzi", "Kechqurun")
-
 @Composable
 fun DailyPlanRoute() {
     val app = LocalContext.current.applicationContext as OnIkkiApplication
@@ -93,7 +81,8 @@ fun DailyPlanRoute() {
         onOpenTask = viewModel::openTask,
         onMoveOverdue = viewModel::moveOverdueToToday,
         onCompleteMoney = viewModel::completeMoney,
-        onAddForGoal = viewModel::openNewTaskForGoal
+        onAddForGoal = viewModel::openNewTaskForGoal,
+        onQuickAdd = { title -> viewModel.saveTask(null, title, state.selectedDate, null, com.onikki.app.data.db.entity.TaskCategory.SHAXSIY) }
     )
 
     state.sheet?.let { target ->
@@ -121,142 +110,177 @@ fun DailyPlanScreen(
     onOpenTask: (Task) -> Unit,
     onMoveOverdue: () -> Unit,
     onCompleteMoney: (PlannedExpense) -> Unit = {},
-    onAddForGoal: (Long) -> Unit = {}
+    onAddForGoal: (Long) -> Unit = {},
+    onQuickAdd: (String) -> Unit = {}
 ) {
     val isToday = state.selectedDate == state.today
     val colors = LocalOnIkkiColors.current
-
     val prayerTimes = remember(state.selectedDate, city) {
         PrayerTimeCalculator.calculate(state.selectedDate, city.latitude, city.longitude, city.utcOffsetHours)
     }
-    val grouped = remember(state.tasks, prayerTimes) {
-        val items: List<PlanItem> = state.tasks.map { PlanItem.TaskItem(it) } +
-            prayerTimes.asOrderedList().map { (name, time) -> PlanItem.PrayerMarker(name, time) }
-        val sorted = items.sortedWith(Comparator { a, b -> compareValues(a.time, b.time) })
-        sorted.groupBy { groupLabel(it.time) }
-    }
+    // To do first (by time, untimed last), done at the bottom.
+    val pending = remember(state.tasks) { state.tasks.filter { !it.isCompleted }.sortedWith(compareBy(nullsLast()) { it.time }) }
+    val done = remember(state.tasks) { state.tasks.filter { it.isCompleted }.sortedWith(compareBy(nullsLast()) { it.time }) }
+    var showDone by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp)
-            .padding(top = 14.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+    Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
+        androidx.compose.foundation.lazy.LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(text = "Kunlik reja", color = colors.text, style = OnIkkiType.screenTitle)
-            OnIkkiButton(
-                text = "+ Vazifa",
-                onClick = onNewTask,
-                variant = OnIkkiButtonVariant.PRIMARY,
-                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp)
-            )
-        }
-
-        if (isToday) {
-            LiveNextPrayerCard(prayerTimes)
-        }
-
-        WeekStrip(
-            selectedDate = state.selectedDate,
-            today = state.today,
-            weekLoad = state.weekLoad,
-            onSelectDate = onSelectDate,
-            onShiftWeek = onShiftWeek,
-            onGoToToday = onGoToToday
-        )
-
-        if (isToday && state.overdue.isNotEmpty()) {
-            OverdueCard(overdue = state.overdue, onMoveToToday = onMoveOverdue, onOpenTask = onOpenTask)
-        }
-
-        if (isToday) {
-            // Goals with nothing scheduled today: the plan should move every active goal a little.
-            val covered = state.tasks.mapNotNull { it.goalId }.toSet()
-            val idle = state.goals.filter { it.id !in covered }
-            if (idle.isNotEmpty()) GoalsNudgeCard(idle, onAdd = onAddForGoal)
-        }
-
-        if (state.money.isNotEmpty()) {
-            MoneyPlanCard(items = state.money, today = state.today, onComplete = onCompleteMoney)
-        }
-
-        if (state.totalCount > 0) ModuleCard(module = AppModule.PLAN, padding = PaddingValues(14.dp), gap = 8.dp) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    text = if (isToday) "Bugun bajarildi" else "Bajarildi",
-                    color = colors.text,
-                    fontSize = 12.sp,
-                    fontFamily = OnIkkiFontFamily
-                )
-                Text(
-                    text = "${state.completedCount}/${state.totalCount}",
-                    color = colors.planAccent,
-                    fontSize = 12.sp,
-                    fontFamily = OnIkkiFontFamily
-                )
-            }
-            LinearProgressTrack(
-                progress = if (state.totalCount == 0) 0f else state.completedCount / state.totalCount.toFloat(),
-                trackColor = colors.neutral800,
-                progressColor = colors.planAccent
-            )
-        }
-
-        if (state.tasks.isEmpty()) {
-            Text(
-                text = if (state.selectedDate.isBefore(state.today)) {
-                    "Bu kunda vazifa bo'lmagan"
-                } else {
-                    "Bu kun uchun vazifa yo'q — \"+ Vazifa\" bilan qo'shing"
-                },
-                color = colors.text.muted(0.5f),
-                fontSize = 13.sp,
-                fontFamily = OnIkkiFontFamily
-            )
-        }
-
-        GROUP_ORDER.filter { grouped.containsKey(it) }.forEach { label ->
-            Column {
-                Text(
-                    text = label.uppercase(),
-                    color = colors.text.muted(0.45f),
-                    style = OnIkkiType.kicker,
-                    modifier = Modifier.padding(bottom = 7.dp)
-                )
+            item(key = "week") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    grouped[label]?.forEach { item ->
-                        when (item) {
-                            is PlanItem.TaskItem -> {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    TimeLabel(item.task.time)
-                                    TaskRowCard(
-                                        task = item.task,
-                                        onToggle = { onToggleTask(item.task) },
-                                        onClick = { onOpenTask(item.task) },
-                                        showTime = false,
-                                        modifier = Modifier.weight(1f),
-                                        goalLabel = item.task.goalId?.let(state.goalLabels::get)
-                                    )
-                                }
-                            }
-                            is PlanItem.PrayerMarker -> {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    TimeLabel(item.markerTime)
-                                    PrayerMarkerRow(name = item.name, modifier = Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
+                    WeekStrip(
+                        selectedDate = state.selectedDate,
+                        today = state.today,
+                        weekLoad = state.weekLoad,
+                        onSelectDate = onSelectDate,
+                        onShiftWeek = onShiftWeek,
+                        onGoToToday = onGoToToday
+                    )
                 }
             }
+            item(key = "summary") { DaySummary(state, isToday, prayerTimes) }
+            item(key = "quick") { QuickAddField(onQuickAdd) }
+            if (isToday && state.overdue.isNotEmpty()) item(key = "overdue") {
+                OverdueCard(overdue = state.overdue, onMoveToToday = onMoveOverdue, onOpenTask = onOpenTask)
+            }
+            if (state.money.isNotEmpty()) item(key = "money") {
+                MoneyPlanCard(items = state.money, today = state.today, onComplete = onCompleteMoney)
+            }
+            if (isToday) {
+                // Goals with nothing scheduled today: the plan should move every active goal a little.
+                val covered = state.tasks.mapNotNull { it.goalId }.toSet()
+                val idle = state.goals.filter { it.id !in covered }
+                if (idle.isNotEmpty()) item(key = "goals") { GoalsNudgeCard(idle, onAdd = onAddForGoal) }
+            }
+            if (state.tasks.isEmpty()) item(key = "empty") {
+                Text(
+                    text = if (state.selectedDate.isBefore(state.today)) "Bu kunda vazifa bo'lmagan" else "Bu kun uchun vazifa yo'q — yuqoridagi qatorga yozing yoki ＋ ni bosing",
+                    color = colors.text.muted(0.5f),
+                    fontSize = 13.sp,
+                    fontFamily = OnIkkiFontFamily,
+                    modifier = Modifier.padding(vertical = 12.dp)
+                )
+            }
+            if (pending.isNotEmpty()) item(key = "h-pending") { SectionHeader("Qilinadi", pending.size) }
+            pending.forEach { task ->
+                item(key = "t-${task.id}") { TaskLine(task, state, onToggleTask, onOpenTask) }
+            }
+            if (done.isNotEmpty()) item(key = "h-done") {
+                Row(modifier = Modifier.fillMaxWidth().clickable { showDone = !showDone }, verticalAlignment = Alignment.CenterVertically) {
+                    SectionHeader("Bajarildi", done.size, Modifier.weight(1f))
+                    Text(text = if (showDone) "yashirish ▲" else "ko'rsatish ▼", color = colors.text.muted(0.45f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
+                }
+            }
+            if (showDone) done.forEach { task ->
+                item(key = "t-${task.id}") { TaskLine(task, state, onToggleTask, onOpenTask) }
+            }
         }
+        AddFab(onClick = onNewTask, modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp))
+    }
+}
+
+@Composable
+private fun SectionHeader(label: String, count: Int, modifier: Modifier = Modifier) {
+    val colors = LocalOnIkkiColors.current
+    Text(text = "${label.uppercase()} · $count", color = colors.text.muted(0.5f), style = OnIkkiType.kicker, modifier = modifier.padding(top = 6.dp))
+}
+
+@Composable
+private fun TaskLine(task: Task, state: DailyPlanUiState, onToggle: (Task) -> Unit, onOpen: (Task) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (task.time != null) TimeLabel(task.time)
+        TaskRowCard(
+            task = task,
+            onToggle = { onToggle(task) },
+            onClick = { onOpen(task) },
+            showTime = false,
+            modifier = Modifier.weight(1f),
+            goalLabel = task.goalId?.let(state.goalLabels::get)
+        )
+    }
+}
+
+/** The day at a glance: a ring of done / all, and the next prayer in one line. */
+@Composable
+private fun DaySummary(state: DailyPlanUiState, isToday: Boolean, prayerTimes: PrayerTimeCalculator.PrayerTimes) {
+    val colors = LocalOnIkkiColors.current
+    val total = state.totalCount
+    val doneCount = state.completedCount
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(colors.surface).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        com.onikki.app.ui.components.CircularProgressRing(
+            progress = if (total == 0) 0f else doneCount / total.toFloat(),
+            trackColor = colors.neutral800,
+            progressColor = colors.planAccent,
+            size = 58.dp,
+            strokeWidth = 6.dp
+        ) {
+            Text(text = if (total == 0) "–" else "${doneCount * 100 / total}%", color = colors.text, fontSize = 13.sp, fontFamily = OnIkkiFontFamily)
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = when {
+                    total == 0 -> if (isToday) "Bugun vazifa yo'q" else "Vazifa yo'q"
+                    doneCount == total -> "🎉 Hammasi bajarildi"
+                    else -> "${total - doneCount} ta vazifa qoldi"
+                },
+                color = colors.text, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontFamily = OnIkkiFontFamily
+            )
+            Text(text = "$doneCount / $total bajarildi" + if (isToday && state.overdue.isNotEmpty()) " · ${state.overdue.size} ta kechikkan" else "", color = colors.text.muted(0.55f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
+            if (isToday) NextPrayerLine(prayerTimes)
+        }
+    }
+}
+
+@Composable
+private fun NextPrayerLine(prayerTimes: PrayerTimeCalculator.PrayerTimes) {
+    var now by remember { mutableStateOf(LocalTime.now()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); now = LocalTime.now() } }
+    val next = prayerTimes.asOrderedList().firstOrNull { it.second.isAfter(now) } ?: return
+    val mins = java.time.Duration.between(now, next.second).toMinutes()
+    Text(
+        text = "🕌 ${next.first} %02d:%02d · ".format(next.second.hour, next.second.minute) + if (mins >= 60) "${mins / 60} soat ${mins % 60} daq qoldi" else "$mins daq qoldi",
+        color = LocalOnIkkiColors.current.accent, fontSize = 12.sp, fontFamily = OnIkkiFontFamily
+    )
+}
+
+/** Type and press ✓ — the task is added to the shown day (time and details can be set later). */
+@Composable
+private fun QuickAddField(onAdd: (String) -> Unit) {
+    val colors = LocalOnIkkiColors.current
+    var text by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val submit = { if (text.isNotBlank()) { onAdd(text.trim()); text = "" } }
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(colors.surface)
+            .border(BorderStroke(1.dp, colors.cardBorder), androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(start = 14.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        androidx.compose.foundation.text.BasicTextField(
+            value = text,
+            onValueChange = { text = it.take(200) },
+            singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(color = colors.text, fontSize = 15.sp, fontFamily = OnIkkiFontFamily),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(colors.accent),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { submit() }),
+            modifier = Modifier.weight(1f).padding(vertical = 14.dp),
+            decorationBox = { inner ->
+                if (text.isEmpty()) Text(text = "＋ Tez qo'shish: vazifani yozing…", color = colors.text.muted(0.4f), fontSize = 15.sp, fontFamily = OnIkkiFontFamily)
+                inner()
+            }
+        )
+        if (text.isNotBlank()) Text(
+            text = "✓",
+            color = colors.onAccent,
+            fontSize = 16.sp,
+            modifier = Modifier.clip(CircleShape).background(colors.accent).clickable { submit() }.padding(horizontal = 12.dp, vertical = 6.dp)
+        )
     }
 }
 
@@ -328,70 +352,6 @@ private fun TimeLabel(time: LocalTime?) {
         softWrap = false,
         modifier = Modifier.width(46.dp).padding(end = 8.dp)
     )
-}
-
-@Composable
-private fun PrayerMarkerRow(name: String, modifier: Modifier = Modifier) {
-    val colors = LocalOnIkkiColors.current
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .border(BorderStroke(1.dp, colors.divider), OnIkkiShapes.medium)
-            .padding(horizontal = 13.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .background(colors.accent, CircleShape)
-        )
-        Text(
-            text = "$name namozi",
-            color = colors.text.muted(0.75f),
-            fontSize = 13.sp,
-            fontFamily = OnIkkiFontFamily,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = "namoz vaqti",
-            color = colors.text.muted(0.4f),
-            fontSize = 10.sp,
-            fontFamily = OnIkkiFontFamily
-        )
-    }
-}
-
-@Composable
-private fun LiveNextPrayerCard(prayerTimes: PrayerTimeCalculator.PrayerTimes) {
-    var now by remember { mutableStateOf(java.time.LocalDateTime.now()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = java.time.LocalDateTime.now()
-            kotlinx.coroutines.delay(1_000)
-        }
-    }
-    val upcoming = prayerTimes.asOrderedList().firstOrNull { it.second.isAfter(now.toLocalTime()) } ?: return
-    val target = java.time.LocalDateTime.of(now.toLocalDate(), upcoming.second)
-    val secondsUntil = java.time.Duration.between(now, target).seconds.coerceAtLeast(0)
-    val colors = LocalOnIkkiColors.current
-    HeroCard {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column {
-                Text(text = "Keyingi namoz", color = colors.accent, style = OnIkkiType.kicker)
-                Text(
-                    text = "${upcoming.first} · %02d:%02d".format(upcoming.second.hour, upcoming.second.minute),
-                    color = colors.text, fontSize = 15.sp, fontFamily = OnIkkiFontFamily
-                )
-            }
-            Text(
-                text = com.onikki.app.ui.util.formatHmsCountdown(secondsUntil),
-                color = colors.text, fontSize = 18.sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                fontFamily = OnIkkiFontFamily
-            )
-        }
-    }
 }
 
 @Composable

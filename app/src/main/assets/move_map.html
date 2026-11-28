@@ -6,7 +6,9 @@
 <link rel="stylesheet" href="maplibre/maplibre-gl.css">
 <script src="maplibre/maplibre-gl.js"></script>
 <style>
-  html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #e9e5dc; font-family: sans-serif; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #e9e5dc; font-family: sans-serif; overflow: hidden; }
+  /* Pinned to the WebView's edges: a % height can resolve to 0 while the view is still being laid out. */
+  #map { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
   #msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #666; font-size: 14px; text-align: center; padding: 20px; pointer-events: none; }
   .stay { background: #fff; border: 2px solid #c0392b; border-radius: 14px; padding: 2px 7px; font-size: 11px; font-weight: bold; color: #222; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
   .stay.named { border-color: #2c3e50; background: #fdf6e3; }
@@ -30,7 +32,13 @@
       center: [69.24, 41.31], zoom: 11, attributionControl: { compact: true }
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-    map.on('load', function () { ready = true; msg.style.display = 'none'; if (pending) draw(pending); });
+    // The WebView gets its real size after the page starts: keep the map in step.
+    window.addEventListener('resize', function () { map.resize(); });
+    map.on('load', function () {
+      map.resize(); ready = true;
+      // The credits stay as the small ⓘ until tapped (they covered a quarter of the map).
+      var at = document.querySelector('.maplibregl-ctrl-attrib');
+      if (at) at.classList.remove('maplibregl-compact-show'); msg.style.display = 'none'; if (pending) draw(pending); });
     map.on('error', function () { if (!ready) msg.textContent = "Xarita yuklanmadi — internetni tekshiring"; });
   }
 

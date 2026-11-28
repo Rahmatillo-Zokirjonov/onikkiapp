@@ -117,6 +117,9 @@ fun MoveMap(json: String, focus: Int?, onStay: (Int) -> Unit, modifier: Modifier
         modifier = modifier,
         factory = { ctx ->
             WebView(ctx).apply {
+                // With the default wrap_content height the page's own height is 0 (it grows to its content),
+                // so the map had no room: the WebView fills the box Compose gives it.
+                layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 addJavascriptInterface(object {

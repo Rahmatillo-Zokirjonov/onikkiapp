@@ -9,22 +9,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onikki.app.ui.theme.LocalOnIkkiColors
 
-/** The mockup's round floating "+" — used by every list screen with an add action. */
+/** The round "+" in the corner of a list screen. */
 @Composable
 fun AddFab(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalOnIkkiColors.current
     Box(
-        modifier = modifier
-            .size(52.dp)
-            .background(colors.accent, CircleShape)
-            .clickable(onClick = onClick),
+        modifier = modifier.size(56.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(colors.accent).clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(text = "+", color = colors.onAccent, fontSize = 26.sp, fontWeight = FontWeight.Medium)
+        Text(text = "+", color = colors.onAccent, fontSize = 28.sp)
     }
 }

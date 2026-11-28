@@ -1,7 +1,5 @@
 package com.onikki.app.ui.habits
 
-import com.onikki.app.ui.components.ModuleCard
-import com.onikki.app.ui.components.AppModule
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -114,68 +112,69 @@ fun HabitsScreen(
     onAddHabit: () -> Unit
 ) {
     val colors = LocalOnIkkiColors.current
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().background(colors.background),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item(key = "header") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(text = "Odatlar", color = colors.text, style = OnIkkiType.screenTitle)
-                    if (state.habits.isNotEmpty()) {
-                        val week = state.weekCompletionPercent?.let { " · shu hafta $it%" } ?: ""
-                        Text(
-                            text = "Bugun ${state.doneTodayCount}/${state.dueTodayCount} bajarildi$week",
-                            color = colors.text.muted(0.5f),
-                            fontSize = 11.sp,
-                            fontFamily = OnIkkiFontFamily,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
+    Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (state.habits.isNotEmpty()) item(key = "hero") { HabitsHero(state) }
+
+            if (state.isLoaded && state.habits.isEmpty()) {
+                item(key = "empty") { EmptyHabits(onAddHabit) }
+            }
+
+            // Grouped: to do (most important first), done, resting today.
+            state.habits.groupBy { com.onikki.app.domain.habits.HabitOrder.groupOf(it) }.toSortedMap().forEach { (group, list) ->
+                item(key = "g-${group.name}") {
+                    Text(text = "${group.label} · ${list.size}".uppercase(), color = colors.text.muted(0.55f), style = OnIkkiType.kicker, modifier = Modifier.padding(top = 6.dp))
                 }
-                OnIkkiButton(
-                    text = "+ Odat",
-                    onClick = onAddHabit,
-                    contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp)
-                )
+                items(list, key = { it.habit.id }) { stats ->
+                    HabitRow(stats = stats, meta = state.meta(stats.habit.id), onTapToday = { onTapToday(stats) }, onOpen = { onOpenHabit(stats) })
+                }
             }
         }
+        com.onikki.app.ui.components.AddFab(onClick = onAddHabit, modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp))
+    }
+}
 
-        // Today at a glance: how much of today's habits is done.
-        if (state.dueTodayCount > 0) item(key = "today") {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                com.onikki.app.ui.components.LinearProgressTrack(
-                    progress = state.doneTodayCount / state.dueTodayCount.toFloat(),
-                    trackColor = colors.neutral800,
-                    progressColor = colors.accent,
-                    height = 8.dp
-                )
+/** Today in one card: a ring of done / due, the week's share and the best running streak. */
+@Composable
+private fun HabitsHero(state: HabitsUiState) {
+    val colors = LocalOnIkkiColors.current
+    val due = state.dueTodayCount
+    val done = state.doneTodayCount
+    Row(
+        modifier = Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(20.dp)).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        com.onikki.app.ui.components.CircularProgressRing(
+            progress = if (due == 0) 0f else done / due.toFloat(),
+            trackColor = colors.neutral800,
+            progressColor = colors.habitAccent,
+            size = 62.dp,
+            strokeWidth = 6.dp
+        ) {
+            Text(text = "$done/$due", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, fontFamily = OnIkkiFontFamily)
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = when {
+                    due == 0 -> "Bugun dam kuni"
+                    done == due -> "🎉 Bugungi odatlar bajarildi"
+                    else -> "Yana ${due - done} ta odat qoldi"
+                },
+                color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = OnIkkiFontFamily
+            )
+            state.weekCompletionPercent?.let {
+                Text(text = "Shu hafta: $it% bajarildi", color = colors.text.muted(0.55f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
+            }
+            state.topStreak?.let { top ->
                 Text(
-                    text = if (state.doneTodayCount == state.dueTodayCount) "🎉 Bugungi odatlarning hammasi bajarildi" else "Yana ${state.dueTodayCount - state.doneTodayCount} ta odat qoldi",
-                    color = colors.text.muted(0.55f),
-                    fontSize = 12.sp,
-                    fontFamily = OnIkkiFontFamily
+                    text = "🔥 ${top.currentStreak} kun ketma-ket — ${top.habit.name}",
+                    color = colors.habitAccent, fontSize = 12.sp, fontFamily = OnIkkiFontFamily, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
-            }
-        }
-        state.topStreak?.let { top -> item(key = "streak") { TopStreakCard(top) } }
-
-        if (state.isLoaded && state.habits.isEmpty()) {
-            item(key = "empty") { EmptyHabits(onAddHabit) }
-        }
-
-        // Grouped: to do (most important first), done, resting today.
-        state.habits.groupBy { com.onikki.app.domain.habits.HabitOrder.groupOf(it) }.toSortedMap().forEach { (group, list) ->
-            item(key = "g-${group.name}") {
-                Text(text = "${group.label} · ${list.size}".uppercase(), color = colors.text.muted(0.55f), style = OnIkkiType.kicker, modifier = Modifier.padding(top = 6.dp))
-            }
-            items(list, key = { it.habit.id }) { stats ->
-                HabitRow(stats = stats, meta = state.meta(stats.habit.id), onTapToday = { onTapToday(stats) }, onOpen = { onOpenHabit(stats) })
             }
         }
     }
@@ -197,70 +196,11 @@ private fun EmptyHabits(onAddHabit: () -> Unit) {
 }
 
 @Composable
-private fun TopStreakCard(top: HabitStats) {
-    val colors = LocalOnIkkiColors.current
-    // Weekly completion bars from the same history the detail grid uses.
-    val weeks = top.history.chunked(7).map { week ->
-        val due = week.count { it.state == HabitDayState.DONE || it.state == HabitDayState.MISSED || it.state == HabitDayState.PARTIAL }
-        val done = week.count { it.state == HabitDayState.DONE }
-        if (due == 0) null else done.toFloat() / due
-    }
-    ModuleCard(module = AppModule.HABITS) {
-        Text(text = "Eng uzun joriy streak", color = colors.habitAccent, style = OnIkkiType.kicker)
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = top.currentStreak.toString(),
-                color = colors.habitAccent,
-                fontSize = 34.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = (-0.03).em,
-                fontFamily = OnIkkiFontFamily
-            )
-            Text(
-                text = "kun — ${top.habit.name}",
-                color = colors.text.muted(0.6f),
-                fontSize = 13.sp,
-                fontFamily = OnIkkiFontFamily,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(bottom = 4.dp)
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().height(26.dp).padding(top = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            weeks.forEach { fraction ->
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .background(weekBarColor(fraction, colors), RoundedCornerShape(3.dp))
-                )
-            }
-        }
-        Text(
-            text = "oxirgi ${weeks.size} hafta",
-            color = colors.text.muted(0.4f),
-            fontSize = 10.sp,
-            fontFamily = OnIkkiFontFamily
-        )
-    }
-}
-
-private fun weekBarColor(fraction: Float?, colors: OnIkkiColorTokens): Color = when {
-    fraction == null -> colors.neutral800.copy(alpha = 0.4f)
-    fraction >= 0.85f -> colors.accent
-    fraction >= 0.6f -> colors.accent600
-    fraction >= 0.3f -> colors.accent700
-    else -> colors.accent800
-}
-
-@Composable
 private fun HabitRow(stats: HabitStats, meta: com.onikki.app.domain.habits.HabitMeta, onTapToday: () -> Unit, onOpen: () -> Unit) {
     val colors = LocalOnIkkiColors.current
+    val edge = when (meta.importance) { 3 -> colors.warmAccent; 2 -> colors.habitAccent; else -> colors.divider }
     OnIkkiCard(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
+        modifier = Modifier.fillMaxWidth().border(BorderStroke(1.dp, edge.copy(alpha = if (stats.isDoneToday) 0.25f else 0.7f)), RoundedCornerShape(16.dp)).clickable(onClick = onOpen),
         padding = PaddingValues(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 13.dp),
         gap = 9.dp
     ) {
@@ -300,7 +240,7 @@ private fun HabitRow(stats: HabitStats, meta: com.onikki.app.domain.habits.Habit
                 )
                 Text(text = "kun", color = colors.text.muted(0.45f), fontSize = 10.sp, fontFamily = OnIkkiFontFamily)
             }
-            TodayCheck(stats = stats, onClick = onTapToday)
+            TodayCheck(stats = stats, onClick = onTapToday, size = 44.dp)
         }
         WeekStrip(stats.last7Days)
     }
