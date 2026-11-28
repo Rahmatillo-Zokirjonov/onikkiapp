@@ -90,16 +90,41 @@ fun FinanceScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = "Moliya", color = colors.text, style = OnIkkiType.screenTitle)
+                Column {
+                    Text(text = "Moliya", color = colors.text, style = OnIkkiType.screenTitle)
+                    Text(
+                        text = when (state.period) {
+                            MoneyPeriod.WEEK -> "Shu hafta"
+                            MoneyPeriod.MONTH -> com.onikki.app.ui.util.monthNameUz(LocalDate.now().monthValue).replaceFirstChar { it.uppercase() } + " oyi"
+                            MoneyPeriod.YEAR -> "${LocalDate.now().year}-yil"
+                        },
+                        color = colors.text.muted(0.6f), fontSize = 13.sp, fontFamily = OnIkkiFontFamily, modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
                 PeriodSegmentedControl(selected = state.period, onSelect = onSelectPeriod)
             }
 
+            val periodStart = when (state.period) {
+                MoneyPeriod.WEEK -> LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+                MoneyPeriod.MONTH -> LocalDate.now().withDayOfMonth(1)
+                MoneyPeriod.YEAR -> LocalDate.now().withDayOfYear(1)
+            }
+            val inPeriod = state.transactions.filter { !it.date.isBefore(periodStart) && !it.date.isAfter(LocalDate.now()) }
             BalanceCard(
                 balance = state.balance,
+                income = inPeriod.filter { it.type == TransactionType.KIRIM }.sumOf { it.amount },
+                expense = inPeriod.filter { it.type != TransactionType.KIRIM }.sumOf { it.amount },
                 accounts = state.accounts,
                 trend = state.balanceTrend,
                 onEditAccount = { onOpenSheet(FinanceSheet.AccountEdit(it)) },
                 onAddAccount = { onOpenSheet(FinanceSheet.AccountEdit(null)) }
+            )
+            RecentTransactionsSection(
+                transactions = state.transactions.take(RECENT_TRANSACTION_COUNT),
+                accountName = state::accountName,
+                fromSms = state.bankSmsEnabled,
+                onOpenAll = onOpenAllTransactions,
+                onEdit = { onOpenSheet(FinanceSheet.TransactionEdit(it)) }
             )
             BankSmsEntryCard(enabled = state.bankSmsEnabled, unnoted = state.smsUnnotedCount, onClick = onOpenBankSms)
             PlannedSummaryCard(
@@ -119,12 +144,6 @@ fun FinanceScreen(
                 DebtSummaryCard(totals = state.debtTotals, onClick = onOpenDebts, modifier = Modifier.weight(1f))
                 SavingsSummaryCard(goals = state.goals, onClick = onOpenSavings, modifier = Modifier.weight(1f))
             }
-            RecentTransactionsSection(
-                transactions = state.transactions.take(RECENT_TRANSACTION_COUNT),
-                accountName = state::accountName,
-                onOpenAll = onOpenAllTransactions,
-                onEdit = { onOpenSheet(FinanceSheet.TransactionEdit(it)) }
-            )
         }
 
         AddFab(
@@ -166,13 +185,19 @@ private fun PeriodSegmentedControl(selected: MoneyPeriod, onSelect: (MoneyPeriod
 @Composable
 private fun BalanceCard(
     balance: Long,
+    income: Long,
+    expense: Long,
     accounts: List<AccountBalance>,
     trend: List<Long>,
     onEditAccount: (Account) -> Unit,
     onAddAccount: () -> Unit
 ) {
     val colors = LocalOnIkkiColors.current
-    ModuleCard(module = AppModule.MONEY) {
+    Column(
+        modifier = Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(18.dp))
+            .border(BorderStroke(1.dp, colors.cardBorder), RoundedCornerShape(18.dp)).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -181,12 +206,12 @@ private fun BalanceCard(
             Column {
                 Text(
                     text = "Umumiy balans",
-                    color = colors.text.muted(0.55f),
-                    fontSize = 11.sp,
+                    color = colors.text.muted(0.6f),
+                    fontSize = 12.sp,
                     fontFamily = OnIkkiFontFamily
                 )
-                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 2.dp)) {
-                    Text(text = formatSom(balance), color = colors.moneyAccent, style = OnIkkiType.amountLarge)
+                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp)) {
+                    Text(text = formatSom(balance), color = colors.text, fontSize = 30.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (-0.5).sp, fontFamily = OnIkkiFontFamily)
                     Text(
                         text = " so'm",
                         color = colors.text.muted(0.55f),
@@ -199,6 +224,10 @@ private fun BalanceCard(
             if (trend.distinct().size > 1) {
                 FilledSparkline(points = trend, strokeColor = colors.moneyAccent, fillColor = colors.moneyAccent.copy(alpha = 0.12f))
             }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowBox("Kirim", "+" + formatSom(income), colors.habitAccent, Color(0xFF14211A), Color(0xFF1E3A2A), Modifier.weight(1f))
+            FlowBox("Chiqim", "−" + formatSom(expense), colors.warmAccent, Color(0xFF231617), Color(0xFF3A1E22), Modifier.weight(1f))
         }
         // Every wallet (cash + each card); tap one to edit it, "+ Hamyon" to add a card.
         Row(
@@ -512,12 +541,21 @@ private fun MiniLine(label: String, amount: Long) {
 private fun RecentTransactionsSection(
     transactions: List<Transaction>,
     accountName: (Long) -> String?,
+    fromSms: Boolean = false,
     onOpenAll: () -> Unit,
     onEdit: (Transaction) -> Unit
 ) {
     val colors = LocalOnIkkiColors.current
     Column {
-        FinanceSectionHeader(title = "Oxirgi tranzaksiyalar", actionLabel = "Barchasi", onAction = onOpenAll)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 10.dp)) {
+            Text(text = "So'nggi amallar", color = colors.text, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontFamily = OnIkkiFontFamily)
+            if (fromSms) Text(
+                text = "SMS'dan avto", color = colors.onAccent, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontFamily = OnIkkiFontFamily,
+                modifier = Modifier.background(colors.accent, RoundedCornerShape(20.dp)).padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+            Box(modifier = Modifier.weight(1f))
+            Text(text = "Barchasi", color = colors.text.muted(0.6f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily, modifier = Modifier.clickable(onClick = onOpenAll).padding(4.dp))
+        }
         if (transactions.isEmpty()) {
             Text(
                 text = "Hali tranzaksiya yo'q — pastdagi + tugmasi bilan qo'shing",
@@ -526,7 +564,7 @@ private fun RecentTransactionsSection(
                 fontFamily = OnIkkiFontFamily
             )
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 transactions.forEach { tx ->
                     TransactionRow(tx, accountName = accountName(tx.accountId), onClick = { onEdit(tx) }, showDate = true)
                 }
@@ -546,25 +584,24 @@ fun TransactionRow(transaction: Transaction, accountName: String?, onClick: () -
         transaction.note
     ).joinToString(" · ")
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(14.dp))
+            .border(BorderStroke(1.dp, colors.cardBorder), RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(11.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(32.dp)
-                .background(colors.surface, RoundedCornerShape(9.dp)),
+                .size(38.dp)
+                .background(if (isIncome) Color(0xFF14211A) else Color(0xFF231617), RoundedCornerShape(11.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = transaction.category.take(1).uppercase(),
-                color = colors.accent300,
-                fontSize = 13.sp,
-                fontFamily = OnIkkiFontFamily
+            com.onikki.app.ui.components.LineIcon(
+                if (isIncome) com.onikki.app.ui.components.Glyph.ARROW_UP else com.onikki.app.ui.components.Glyph.ARROW_DOWN,
+                if (isIncome) colors.habitAccent else colors.warmAccent, size = 18.dp, strokeWidth = 2f
             )
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = transaction.category, color = colors.text, fontSize = 13.sp, fontFamily = OnIkkiFontFamily)
+            Text(text = transaction.merchant?.takeIf { it.isNotBlank() } ?: transaction.category, color = colors.text, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, fontFamily = OnIkkiFontFamily, maxLines = 1)
             Text(
                 text = subtitle,
                 color = colors.text.muted(0.5f),
@@ -574,9 +611,10 @@ fun TransactionRow(transaction: Transaction, accountName: String?, onClick: () -
             )
         }
         Text(
-            text = (if (isIncome) "+ " else "− ") + formatSom(transaction.amount),
-            color = if (isIncome) colors.accent else colors.text,
-            fontSize = 13.sp,
+            text = (if (isIncome) "+" else "−") + formatSom(transaction.amount),
+            color = if (isIncome) colors.habitAccent else colors.warmAccent,
+            fontSize = 14.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
             fontFamily = OnIkkiFontFamily
         )
     }
@@ -714,5 +752,15 @@ private fun BankSmsEntryCard(enabled: Boolean, unnoted: Int, onClick: () -> Unit
             )
         }
         Text(text = "→", color = colors.text.muted(0.5f), fontFamily = OnIkkiFontFamily)
+    }
+}
+
+/** "Kirim" / "Chiqim" of the chosen period, tinted green / red. */
+@Composable
+private fun FlowBox(label: String, amount: String, tint: Color, fill: Color, border: Color, modifier: Modifier) {
+    val colors = LocalOnIkkiColors.current
+    Column(modifier = modifier.background(fill, RoundedCornerShape(12.dp)).border(BorderStroke(1.dp, border), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Text(text = label, color = tint, fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
+        Text(text = amount, color = colors.text, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontFamily = OnIkkiFontFamily, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
     }
 }

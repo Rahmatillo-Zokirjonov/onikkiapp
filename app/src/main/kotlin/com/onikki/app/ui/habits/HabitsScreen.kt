@@ -205,7 +205,7 @@ private fun HabitRow(stats: HabitStats, meta: com.onikki.app.domain.habits.Habit
         gap = 9.dp
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            HabitIcon(stats.habit.icon)
+            HabitIcon(stats.habit.icon, boxSize = 40.dp)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stats.habit.name,
@@ -218,6 +218,7 @@ private fun HabitRow(stats: HabitStats, meta: com.onikki.app.domain.habits.Habit
                 )
                 Text(
                     text = listOfNotNull(
+                        "🔥 ${stats.currentStreak} kun seriya".takeIf { stats.currentStreak > 0 },
                         meta.stars,
                         meta.time?.let { "⏰ %02d:%02d %s".format(it.hour, it.minute, meta.level.icon) },
                         if (stats.isActiveToday) scheduleLabel(stats.habit) else "bugun dam · ${scheduleLabel(stats.habit)}"
@@ -229,16 +230,6 @@ private fun HabitRow(stats: HabitStats, meta: com.onikki.app.domain.habits.Habit
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 1.dp)
                 )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = stats.currentStreak.toString(),
-                    color = if (stats.currentStreak > 0) colors.accent else colors.text.muted(0.4f),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = OnIkkiFontFamily
-                )
-                Text(text = "kun", color = colors.text.muted(0.45f), fontSize = 10.sp, fontFamily = OnIkkiFontFamily)
             }
             TodayCheck(stats = stats, onClick = onTapToday, size = 44.dp)
         }
@@ -255,9 +246,9 @@ fun TodayCheck(stats: HabitStats, onClick: () -> Unit, size: androidx.compose.ui
     Box(
         modifier = Modifier
             .size(size)
-            .background(if (done) colors.accent else Color.Transparent, CircleShape)
+            .background(if (done) colors.habitAccent else Color.Transparent, CircleShape)
             .border(
-                BorderStroke(if (partial) 2.dp else 1.dp, if (done || partial) colors.accent else colors.divider),
+                BorderStroke(2.dp, if (done || partial) colors.habitAccent else colors.neutral700),
                 CircleShape
             )
             .clickable(onClick = onClick),
@@ -267,7 +258,7 @@ fun TodayCheck(stats: HabitStats, onClick: () -> Unit, size: androidx.compose.ui
             done -> Text(text = "✓", color = colors.onAccent, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             stats.target > 1 -> Text(
                 text = "${stats.todayCount}/${stats.target}",
-                color = if (partial) colors.accent else colors.text.muted(0.5f),
+                color = if (partial) colors.habitAccent else colors.text.muted(0.5f),
                 fontSize = 10.sp,
                 fontFamily = OnIkkiFontFamily
             )
@@ -304,7 +295,7 @@ private fun WeekStrip(days: List<HabitDay>) {
 fun HabitIcon(icon: String, boxSize: androidx.compose.ui.unit.Dp = 30.dp) {
     val colors = LocalOnIkkiColors.current
     Box(
-        modifier = Modifier.size(boxSize).background(colors.accent900, RoundedCornerShape(9.dp)),
+        modifier = Modifier.size(boxSize).background(colors.habitAccent.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.Center
     ) {
         Text(text = icon, color = colors.accent300, fontSize = (boxSize.value * 0.47f).sp)

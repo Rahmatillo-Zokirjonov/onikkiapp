@@ -75,13 +75,16 @@ private const val LEVEL = "A2"
 
 /** Bosh sahifa → 📋 Bugun: the day from the imported Excel plan, each block explained. */
 @Composable
-fun TodayPlanRoute(onBack: (() -> Unit)?, onOpenChain: () -> Unit) {
+fun TodayPlanRoute(onBack: (() -> Unit)?, onOpenChain: () -> Unit, onImmersive: (Boolean) -> Unit = {}) {
     val viewModel: TodayPlanViewModel = viewModel()
     val flashVm: FlashcardViewModel = viewModel()
     val state by viewModel.state.collectAsState()
     val flash by flashVm.session.collectAsState()
     val speaker = rememberSpeaker()
     var sub by rememberSaveable { mutableStateOf<String?>(null) }
+    // An opened item, a lesson or a flashcard run take the whole screen (the Reja tabs step aside).
+    androidx.compose.runtime.LaunchedEffect(sub, flash != null) { onImmersive(sub != null || flash != null) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onImmersive(false) } }
     val guide: (GuideAction) -> Unit = { action ->
         when (action) {
             GuideAction.GRAMMAR -> sub = "grammar"

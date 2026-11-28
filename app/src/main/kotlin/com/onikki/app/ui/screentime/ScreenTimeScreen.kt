@@ -1,5 +1,7 @@
 package com.onikki.app.ui.screentime
 
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -151,18 +153,28 @@ fun ScreenTimeScreen(
         onPauseOrDispose { }
     }
 
+    Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.background)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp)
-            .padding(top = 14.dp, bottom = 24.dp),
+            .padding(top = 14.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        SubScreenHeader(title = "Ilovalar nazorati", onBack = onBack)
+        // A tab now: the title, then whether blocking works at all.
+        Column {
+            Text(text = "Ilovalar nazorati", color = colors.text, style = com.onikki.app.ui.theme.OnIkkiType.screenTitle)
+            Text(text = "Limit va vaqt jadvali", color = colors.text.muted(0.6f), fontSize = 13.sp, fontFamily = OnIkkiFontFamily, modifier = Modifier.padding(top = 2.dp))
+        }
+        BlockStatusCard(
+            on = serviceOn && serviceAlive,
+            count = state.controlled.size,
+            blockedNow = state.controlled.count { it.blockedNow != null },
+            onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        )
 
-        if (!serviceOn) {
+        if (!serviceOn && false) {
             PermissionPromptCard(
                 title = "Bloklash o'chiq",
                 body = "Ilovalarni bloklash uchun Sozlamalar > Maxsus imkoniyatlar (Accessibility) > \"On ikki\" xizmatini yoqing. " +
@@ -215,10 +227,10 @@ fun ScreenTimeScreen(
             ShortcutCard(title = "So'z yodlash", subtitle = "ochish sharti", onClick = onOpenVocabulary, modifier = Modifier.weight(1f))
         }
 
-        SectionHeader(title = "Nazoratdagi ilovalar", action = "+ Ilova", onAction = onAddApp)
+        SectionHeader(title = "Nazoratdagi ilovalar", action = null, onAction = {})
         if (state.controlled.isEmpty()) {
             Text(
-                text = "Hali ilova tanlanmagan. \"+ Ilova\" bilan istalgan ilovaga limit, vaqt yoki hudud bo'yicha blok qo'ying.",
+                text = "Hali ilova tanlanmagan. Pastdagi + bilan istalgan ilovaga limit, vaqt yoki hudud bo'yicha blok qo'ying.",
                 color = colors.text.muted(0.5f),
                 fontSize = 13.sp,
                 fontFamily = OnIkkiFontFamily
@@ -238,6 +250,8 @@ fun ScreenTimeScreen(
                 onOpenApp = onOpenApp
             )
         }
+    }
+    com.onikki.app.ui.navigation.AddButton(onClick = onAddApp, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 18.dp))
     }
 }
 
@@ -325,7 +339,19 @@ private fun ControlledAppCard(item: ControlledApp, onClick: () -> Unit) {
                     fontFamily = OnIkkiFontFamily
                 )
             }
-            if (blocked != null) Box(modifier = Modifier.size(8.dp).background(colors.warmAccent, CircleShape))
+            val limit = item.rule.dailyLimitMinutes
+            Text(
+                text = if (blocked != null) "Bloklandi" else if (limit > 0) "${item.minutesToday}/${limit}m" else "${item.minutesToday}m",
+                color = if (blocked != null || (limit > 0 && item.minutesToday >= limit * 0.8)) colors.warmAccent else colors.text.muted(0.6f),
+                fontSize = 12.sp, fontFamily = OnIkkiFontFamily
+            )
+        }
+        val limit = item.rule.dailyLimitMinutes
+        if (limit > 0 || blocked != null) {
+            val share = if (blocked != null) 1f else (item.minutesToday.toFloat() / limit).coerceIn(0f, 1f)
+            Box(modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(androidx.compose.ui.graphics.Color(0xFF21252E))) {
+                Box(modifier = Modifier.fillMaxWidth(share).fillMaxHeight().background(if (share >= 0.8f) colors.warmAccent else colors.accent))
+            }
         }
         val chips = ruleChips(item)
         if (chips.isNotEmpty()) {
@@ -360,5 +386,36 @@ private fun PermissionPromptCard(title: String, body: String, button: String, on
         Text(text = title, color = colors.warmAccent, style = OnIkkiType.kicker)
         Text(text = body, color = colors.text.muted(0.7f), fontSize = 13.sp, fontFamily = OnIkkiFontFamily)
         OnIkkiButton(text = button, onClick = onClick, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** "Bloklash yoqilgan": the shield, what's watched, and a tap to the system switch. */
+@Composable
+private fun BlockStatusCard(on: Boolean, count: Int, blockedNow: Int, onClick: () -> Unit) {
+    val colors = LocalOnIkkiColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.surface)
+            .border(androidx.compose.foundation.BorderStroke(1.dp, if (on) colors.cardBorder else colors.warmBorder), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Box(modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color(0xFF231E14)), contentAlignment = Alignment.Center) {
+            com.onikki.app.ui.components.LineIcon(com.onikki.app.ui.components.Glyph.SHIELD, if (on) colors.accent else colors.warmAccent, size = 22.dp)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = if (on) "Bloklash yoqilgan" else "Bloklash o'chiq", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = OnIkkiFontFamily)
+            Text(
+                text = if (on) "$count ta ilova nazoratda" + if (blockedNow > 0) " · $blockedNow tasi hozir yopiq" else "" else "Maxsus imkoniyatlar'da \"On ikki\"ni yoqing",
+                color = colors.text.muted(0.6f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily
+            )
+        }
+        // A switch look: on = gold with the knob right.
+        Box(modifier = Modifier.size(width = 46.dp, height = 27.dp).clip(RoundedCornerShape(14.dp)).background(if (on) colors.accent else colors.neutral700)) {
+            Box(
+                modifier = Modifier.align(if (on) Alignment.CenterEnd else Alignment.CenterStart).padding(3.dp).size(21.dp)
+                    .clip(CircleShape).background(if (on) colors.onAccent else colors.neutral400)
+            )
+        }
     }
 }

@@ -53,6 +53,7 @@ import com.onikki.app.domain.vocab.PathLesson
 import com.onikki.app.domain.vocab.PathUnit
 import com.onikki.app.ui.components.LinearProgressTrack
 import com.onikki.app.ui.components.SubScreenHeader
+import com.onikki.app.ui.components.Glyph
 import com.onikki.app.ui.theme.LocalOnIkkiColors
 import com.onikki.app.ui.theme.OnIkkiFontFamily
 import com.onikki.app.ui.theme.OnIkkiType
@@ -188,34 +189,45 @@ private fun LearnHome(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            SubScreenHeader(title = "O'rganish", onBack = onBack) {
-                Row {
-                    Text(text = "📊", fontSize = 19.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onStats).padding(8.dp))
-                    Text(text = "＋", color = colors.accent, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(CircleShape).clickable { addOpen = true }.padding(horizontal = 8.dp, vertical = 4.dp))
-                    Text(text = "⚙", color = colors.text.muted(0.7f), fontSize = 20.sp, modifier = Modifier.clip(CircleShape).clickable { settingsOpen = true }.padding(8.dp))
+            // A tab now: no back arrow; the title and the day at a glance, the tools on the right.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = "Ingliz tili", color = colors.text, style = com.onikki.app.ui.theme.OnIkkiType.screenTitle)
+                    Text(
+                        text = "${if (state.studiedToday) "🔥" else "🩶"} ${state.streak} kun · ⭐ ${state.todayXp} XP · ❤️ ${hearts.hearts}/${com.onikki.app.domain.vocab.Hearts.MAX}",
+                        color = colors.text.muted(0.6f), fontSize = 13.sp, fontFamily = OnIkkiFontFamily, modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+                Box(modifier = Modifier.size(42.dp).clip(CircleShape).clickable(onClick = onStats), contentAlignment = Alignment.Center) {
+                    com.onikki.app.ui.components.LineIcon(Glyph.CHART, colors.text.muted(0.75f), size = 20.dp)
+                }
+                Box(modifier = Modifier.size(42.dp).clip(CircleShape).clickable { addOpen = true }, contentAlignment = Alignment.Center) {
+                    com.onikki.app.ui.components.LineIcon(Glyph.PLUS, colors.accent, size = 22.dp, strokeWidth = 2.2f)
+                }
+                Box(modifier = Modifier.size(42.dp).clip(CircleShape).clickable { settingsOpen = true }, contentAlignment = Alignment.Center) {
+                    com.onikki.app.ui.components.LineIcon(Glyph.GEAR, colors.text.muted(0.75f), size = 20.dp)
                 }
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatPill(if (state.studiedToday) "🔥" else "🩶", "${state.streak} kun", Modifier.weight(1f))
-                StatPill("⭐", "${state.todayXp} XP", Modifier.weight(1f))
-                StatPill("❤️", "${hearts.hearts}/${com.onikki.app.domain.vocab.Hearts.MAX}", Modifier.weight(1f))
+            // "Bugungi so'zlar": today's new words against the daily limit, what waits for review.
+            val shown = state.newToday.coerceAtMost(settings.newPerDay)
+            Column(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.surface)
+                    .border(androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder), RoundedCornerShape(16.dp)).padding(16.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = "Bugungi ${settings.newPerDay} so'z", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = OnIkkiFontFamily, modifier = Modifier.weight(1f))
+                    Text(text = if (state.studiedToday) "bugun mashq qilindi" else "streakni saqlang", color = colors.neutral600, fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
+                }
+                Box(modifier = Modifier.padding(top = 12.dp).fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF21252E))) {
+                    Box(modifier = Modifier.fillMaxWidth(if (settings.newPerDay > 0) shown.toFloat() / settings.newPerDay else 0f).fillMaxHeight().background(colors.accent))
+                }
+                Text(
+                    text = "${state.newToday} / ${settings.newPerDay} o'rganildi · ${state.due.size} ta takror kutyapti",
+                    color = colors.text.muted(0.6f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily, modifier = Modifier.padding(top = 8.dp)
+                )
             }
-        }
-        item {
-            val nextIn = com.onikki.app.domain.vocab.Hearts.nextIn(hearts, System.currentTimeMillis())
-            Text(
-                text = listOfNotNull(
-                    if (state.studiedToday) "Bugun mashq qilindi — streak saqlandi" else "Bugun hali mashq yo'q — streakni saqlang",
-                    "yangi so'z: ${state.newToday}/${settings.newPerDay}",
-                    nextIn?.let { "keyingi jon ${it / 3_600_000} s ${(it / 60_000) % 60} daq" },
-                    "jami ${state.totalXp} XP"
-                ).joinToString(" · "),
-                color = colors.text.muted(0.5f),
-                fontSize = 12.sp,
-                fontFamily = OnIkkiFontFamily
-            )
         }
         item {
             // 🇬🇧 Bugungi dars: the Excel programme's day — the first thing to do here.
@@ -264,18 +276,18 @@ private fun LearnHome(
         }
         item {
             TileRow(
-                { m -> Tile("🔁", "Takrorlash", if (state.due.isEmpty()) "bugun yo'q" else state.due.take(3).joinToString(", ") { it.english }, state.due.size.takeIf { it > 0 }?.toString(), state.due.isNotEmpty(), m, onReview) },
-                { m -> Tile("🃏", "Flashcard", "Leitner qutilari", null, true, m, onFlash) }
+                { m -> Tile(Glyph.REPEAT, colors.accent, "Takrorlash", if (state.due.isEmpty()) "bugun yo'q" else state.due.take(3).joinToString(", ") { it.english }, state.due.size.takeIf { it > 0 }?.toString(), state.due.isNotEmpty(), m, onReview) },
+                { m -> Tile(Glyph.CARD, colors.accent, "Flashcard", "Leitner qutilari", null, true, m, onFlash) }
             )
         }
         item {
             TileRow(
                 { m ->
-                    Tile("🆕", "Yangi so'zlar", if (state.newWords.isEmpty()) "hammasi boshlangan" else state.newWords.take(3).joinToString(", ") { it.english }, state.newWords.size.takeIf { it > 0 }?.toString(), state.newWords.isNotEmpty(), m) {
+                    Tile(Glyph.SPARKLE, colors.planAccent, "Yangi so'zlar", if (state.newWords.isEmpty()) "hammasi boshlangan" else state.newWords.take(3).joinToString(", ") { it.english }, state.newWords.size.takeIf { it > 0 }?.toString(), state.newWords.isNotEmpty(), m) {
                         if (state.newToday >= settings.newPerDay) newOverLimit = true else viewModel.startNewWords()
                     }
                 },
-                { m -> Tile("❗", "Bilmaganlarim", if (state.unknown.isEmpty()) "xato yo'q 👏" else state.unknown.take(3).joinToString(", ") { it.english }, state.unknown.size.takeIf { it > 0 }?.toString(), state.unknown.isNotEmpty(), m, viewModel::startRelearn) }
+                { m -> Tile(Glyph.TARGET, colors.warmAccent, "Bilmaganlarim", if (state.unknown.isEmpty()) "xato yo'q 👏" else state.unknown.take(3).joinToString(", ") { it.english }, state.unknown.size.takeIf { it > 0 }?.toString(), state.unknown.isNotEmpty(), m, viewModel::startRelearn) }
             )
         }
         if (state.unknown.isNotEmpty() || state.unsorted.isNotEmpty()) item {
@@ -287,8 +299,8 @@ private fun LearnHome(
         item {
             val canSentences = state.due.isNotEmpty() || state.units.any { u -> u.lessons.any { l -> l.words.any { it.status != com.onikki.app.data.db.entity.WordStatus.NEW } } }
             TileRow(
-                { m -> Tile("✍️", "Gap tuzish", if (canSentences) "tarjima va o'z gapingiz" else "avval so'z o'rganing", null, canSentences, m, viewModel::startSentences) },
-                { m -> Tile("📘", "Noto'g'ri fe'llar", if (state.verbs.isEmpty()) "fe'l yo'q" else "V1 · V2 · V3", state.verbs.size.takeIf { it > 0 }?.toString(), state.verbs.isNotEmpty(), m, onVerbs) }
+                { m -> Tile(Glyph.PEN, colors.habitAccent, "Gap tuzish", if (canSentences) "tarjima va o'z gapingiz" else "avval so'z o'rganing", null, canSentences, m, viewModel::startSentences) },
+                { m -> Tile(Glyph.BOOK, colors.planAccent, "Noto'g'ri fe'llar", if (state.verbs.isEmpty()) "fe'l yo'q" else "V1 · V2 · V3", state.verbs.size.takeIf { it > 0 }?.toString(), state.verbs.isNotEmpty(), m, onVerbs) }
             )
         }
         item {
@@ -307,20 +319,20 @@ private fun LearnHome(
         item { GroupTitle("🧠 Ko'nikmalar") }
         item {
             TileRow(
-                { m -> Tile("📗", "Grammatika", "48 mavzu · A1–B2", null, true, m, onGrammar) },
-                { m -> Tile("🗣", "Speaking", "talaffuz bahosi", null, true, m, onSpeaking) }
+                { m -> Tile(Glyph.BOOK, colors.habitAccent, "Grammatika", "48 mavzu · A1–B2", null, true, m, onGrammar) },
+                { m -> Tile(Glyph.MIC, colors.noteAccent, "Speaking", "talaffuz bahosi", null, true, m, onSpeaking) }
             )
         }
         item {
             TileRow(
-                { m -> Tile("🎧", "Listening", "bo'sh joyni to'ldirish", null, true, m, onListening) },
-                { m -> Tile("🎙", "Podkastlar", "1–3 daq · savollar", null, true, m, onPodcasts) }
+                { m -> Tile(Glyph.WAVE, colors.noteAccent, "Listening", "bo'sh joyni to'ldirish", null, true, m, onListening) },
+                { m -> Tile(Glyph.WAVE, colors.accent, "Podkastlar", "1–3 daq · savollar", null, true, m, onPodcasts) }
             )
         }
         item {
             TileRow(
-                { m -> Tile("📅", "Dastur", "12 hafta, kunma-kun", null, true, m, onProgram) },
-                { m -> Tile("📊", "Statistika", "${state.totalXp} XP jami", null, true, m, onStats) }
+                { m -> Tile(Glyph.CALENDAR, colors.planAccent, "Dastur", "12 hafta, kunma-kun", null, true, m, onProgram) },
+                { m -> Tile(Glyph.CHART, colors.noteAccent, "Statistika", "${state.totalXp} XP jami", null, true, m, onStats) }
             )
         }
         if (state.units.isNotEmpty()) item { GroupTitle("📚 Dars yo'li: to'plamlar bo'yicha") }
@@ -810,7 +822,7 @@ private fun TileRow(left: @Composable (Modifier) -> Unit, right: @Composable (Mo
 
 /** A compact square-ish entry: icon, name, one line of state and an optional count. */
 @Composable
-private fun Tile(icon: String, title: String, sub: String, badge: String?, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun Tile(glyph: com.onikki.app.ui.components.Glyph, tint: androidx.compose.ui.graphics.Color, title: String, sub: String, badge: String?, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = LocalOnIkkiColors.current
     Column(
         modifier = modifier.clip(RoundedCornerShape(18.dp)).background(colors.surface)
@@ -819,7 +831,10 @@ private fun Tile(icon: String, title: String, sub: String, badge: String?, enabl
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = icon, fontSize = 22.sp, modifier = Modifier.weight(1f))
+            Box(modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                com.onikki.app.ui.components.LineIcon(glyph, tint, size = 20.dp, strokeWidth = 1.8f)
+            }
+            Box(modifier = Modifier.weight(1f))
             badge?.let {
                 Text(
                     text = it, color = colors.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = OnIkkiFontFamily,

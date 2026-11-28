@@ -57,12 +57,13 @@ fun PlanSectionRoute(initialTab: String? = null, onOpenChain: () -> Unit = {}) {
     // The Jadval screen itself consumes the request (it may need to open Vazifalar).
     LaunchedEffect(requestedTimetable) { if (requestedTimetable != null) subTab = PlanSubTab.TIMETABLE }
     val colors = LocalOnIkkiColors.current
+    var immersive by androidx.compose.runtime.remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize().background(colors.background)) {
-        PlanSubTabSwitcher(selected = subTab, onSelect = { subTab = it })
+        if (!immersive) PlanSubTabSwitcher(selected = subTab, onSelect = { subTab = it })
         Box(modifier = Modifier.weight(1f)) {
             when (subTab) {
-                PlanSubTab.DAILY_PLAN -> com.onikki.app.ui.plan.TodayPlanRoute(onBack = null, onOpenChain = onOpenChain)
+                PlanSubTab.DAILY_PLAN -> com.onikki.app.ui.plan.TodayPlanRoute(onBack = null, onOpenChain = onOpenChain, onImmersive = { immersive = it })
                 PlanSubTab.TASKS -> DailyPlanRoute()
                 PlanSubTab.GOALS -> GoalsRoute()
                 PlanSubTab.TIMETABLE -> TimetableRoute()
