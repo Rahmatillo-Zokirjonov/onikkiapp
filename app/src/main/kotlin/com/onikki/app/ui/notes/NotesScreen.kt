@@ -76,6 +76,8 @@ import java.time.LocalDateTime
 fun NotesRoute() {
     val viewModel: NotesViewModel = viewModel()
     val state by viewModel.uiState.collectAsState()
+    val quick by com.onikki.app.ui.navigation.QuickAddLink.requested.collectAsState()
+    LaunchedEffect(quick) { if (com.onikki.app.ui.navigation.QuickAddLink.consume(com.onikki.app.ui.navigation.QuickAddLink.Kind.NOTE)) viewModel.openNew() }
     val unlock = rememberNoteUnlocker()
     val open: (Note) -> Unit = { note ->
         if (note.locked) unlock("\"${note.title.ifBlank { "Maxfiy qayd" }}\" ni ochish") { viewModel.openNote(note) }

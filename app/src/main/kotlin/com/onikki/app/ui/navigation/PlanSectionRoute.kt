@@ -49,8 +49,8 @@ private enum class PlanSubTab(val label: String, val icon: String) {
 }
 
 @Composable
-fun PlanSectionRoute(onOpenChain: () -> Unit = {}) {
-    var subTab by rememberSaveable { mutableStateOf(PlanSubTab.DAILY_PLAN) }
+fun PlanSectionRoute(initialTab: String? = null, onOpenChain: () -> Unit = {}) {
+    var subTab by rememberSaveable { mutableStateOf(PlanSubTab.entries.firstOrNull { it.name == initialTab } ?: PlanSubTab.DAILY_PLAN) }
     val requestedGoal by GoalDeepLink.requested.collectAsState()
     LaunchedEffect(requestedGoal) { if (requestedGoal != null) subTab = PlanSubTab.GOALS }
     val requestedTimetable by TimetableDeepLink.requested.collectAsState()

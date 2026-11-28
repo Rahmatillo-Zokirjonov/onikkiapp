@@ -171,6 +171,8 @@ private fun LearnHome(
     val colors = LocalOnIkkiColors.current
     var settingsOpen by remember { mutableStateOf(false) }
     var addOpen by remember { mutableStateOf(false) }
+    val quick by com.onikki.app.ui.navigation.QuickAddLink.requested.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(quick) { if (com.onikki.app.ui.navigation.QuickAddLink.consume(com.onikki.app.ui.navigation.QuickAddLink.Kind.WORD)) addOpen = true }
     var unknownOpen by remember { mutableStateOf(false) }
     var overLimitFor by remember { mutableStateOf<Pair<PathLesson, String>?>(null) }
     var newOverLimit by remember { mutableStateOf(false) }

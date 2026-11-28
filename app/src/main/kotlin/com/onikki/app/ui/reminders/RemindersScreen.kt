@@ -143,6 +143,8 @@ fun RemindersRoute(onBack: () -> Unit) {
     val colors = LocalOnIkkiColors.current
     var editing by remember { mutableStateOf<Note?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
+    val quick by com.onikki.app.ui.navigation.QuickAddLink.requested.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(quick) { if (com.onikki.app.ui.navigation.QuickAddLink.consume(com.onikki.app.ui.navigation.QuickAddLink.Kind.REMINDER)) adding = true }
     val now = LocalDateTime.now()
     BackHandler(onBack = onBack)
     LazyColumn(

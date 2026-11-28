@@ -31,6 +31,10 @@ fun FinanceSectionRoute() {
         factory = FinanceViewModel.factory(repository, app.database.smsImportDao(), BankSmsSettingsStore(app))
     )
     val state by viewModel.uiState.collectAsState()
+    val quick by com.onikki.app.ui.navigation.QuickAddLink.requested.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(quick) {
+        if (com.onikki.app.ui.navigation.QuickAddLink.consume(com.onikki.app.ui.navigation.QuickAddLink.Kind.MONEY)) viewModel.openSheet(FinanceSheet.TransactionEdit(null))
+    }
     var destination by rememberSaveable { mutableStateOf(FinanceDestination.OVERVIEW) }
     val backToOverview = { destination = FinanceDestination.OVERVIEW }
 

@@ -71,6 +71,8 @@ fun DailyPlanRoute() {
     val city by locationStore.city.collectAsState(initial = UZBEKISTAN_CITIES.first())
     val viewModel: DailyPlanViewModel = viewModel(factory = DailyPlanViewModel.factory(app.database, app.getSharedPreferences("task_order", android.content.Context.MODE_PRIVATE)))
     val state by viewModel.uiState.collectAsState()
+    val quick by com.onikki.app.ui.navigation.QuickAddLink.requested.collectAsState()
+    LaunchedEffect(quick) { if (com.onikki.app.ui.navigation.QuickAddLink.consume(com.onikki.app.ui.navigation.QuickAddLink.Kind.TASK)) viewModel.openNewTask() }
     val orders by viewModel.order.collectAsState()
     val order = remember(orders, state.selectedDate) { viewModel.orderOf(state.selectedDate) }
     DailyPlanScreen(

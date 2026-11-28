@@ -1,6 +1,7 @@
 package com.onikki.app.ui.reminders
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
@@ -41,9 +42,10 @@ fun FloatingRemindersButton(onClick: () -> Unit, modifier: Modifier = Modifier) 
     }.collectAsState(initial = 0)
     Box(modifier = modifier) {
         Box(
-            modifier = Modifier.size(58.dp).shadow(10.dp, CircleShape).clip(CircleShape).background(colors.accent).clickable(onClick = onClick),
+            modifier = Modifier.size(46.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(colors.surface)
+                .border(androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder), CircleShape).clickable(onClick = onClick),
             contentAlignment = Alignment.Center
-        ) { Text(text = "🔔", fontSize = 24.sp) }
+        ) { com.onikki.app.ui.components.LineIcon(com.onikki.app.ui.components.Glyph.BELL, colors.accent, size = 21.dp) }
         if (ahead > 0) {
             Box(
                 modifier = Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp).clip(CircleShape).background(colors.warmAccent).padding(horizontal = 6.dp, vertical = 1.dp),

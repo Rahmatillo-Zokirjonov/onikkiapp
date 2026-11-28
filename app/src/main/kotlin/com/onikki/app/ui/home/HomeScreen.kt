@@ -87,6 +87,7 @@ fun HomeRoute(
     onNavigateToWordChain: () -> Unit = {},
     onNavigateToTodayPlan: () -> Unit = {},
     onNavigateToReminders: () -> Unit = {},
+    onNavigateToPlan: () -> Unit = {},
     onNavigateToTab: (OnIkkiTab) -> Unit = {}
 ) {
     val app = LocalContext.current.applicationContext as OnIkkiApplication
@@ -112,9 +113,10 @@ fun HomeRoute(
         onOpenReminders = onNavigateToReminders,
         onOpenGoal = { id ->
             GoalDeepLink.request(id)
-            onNavigateToTab(OnIkkiTab.PLAN)
+            onNavigateToPlan()
         },
         onOpenTab = onNavigateToTab,
+        onOpenPlan = onNavigateToPlan,
         onEditName = { editingName = true }
     )
     if (editingName) {
@@ -143,6 +145,7 @@ fun HomeScreen(
     onOpenReminders: () -> Unit = {},
     onOpenGoal: (Long) -> Unit,
     onOpenTab: (OnIkkiTab) -> Unit,
+    onOpenPlan: () -> Unit = {},
     onEditName: () -> Unit
 ) {
     val colors = LocalOnIkkiColors.current
@@ -153,24 +156,24 @@ fun HomeScreen(
             .background(colors.background)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp)
-            .padding(top = 14.dp, bottom = 88.dp),
+            .padding(top = 14.dp, bottom = 150.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         GreetingHeader(name = state.name, now = state.now, onEditName = onEditName)
         NextPrayerCard(state)
         // The day from the plan, page by page (with "🔥 Shoshilinch va muhim" above it).
         com.onikki.app.ui.plan.HomeDayCard(onOpenFull = onOpenTodayPlan, overdueTasks = state.overdueCount)
-        ModuleTiles(state, onOpenTab = onOpenTab)
+        ModuleTiles(state, onOpenTab = onOpenTab, onOpenPlan = onOpenPlan)
         AttentionCard(
             overdueCount = state.overdueCount,
             moneyDue = state.moneyDue,
             today = state.now.toLocalDate(),
-            onOpenPlan = { onOpenTab(OnIkkiTab.PLAN) },
+            onOpenPlan = { onOpenPlan() },
             onCompleteMoney = onCompleteMoney
         )
-        state.timetable?.let { TimetableNowCard(it, onClick = { TimetableDeepLink.request(); onOpenTab(OnIkkiTab.PLAN) }) }
+        state.timetable?.let { TimetableNowCard(it, onClick = { TimetableDeepLink.request(); onOpenPlan() }) }
         if (state.homework.isNotEmpty()) {
-            HomeworkHomeCard(state.homework, state.now, onClick = { TimetableDeepLink.request(TimetableDeepLink.Target.HOMEWORK); onOpenTab(OnIkkiTab.PLAN) })
+            HomeworkHomeCard(state.homework, state.now, onClick = { TimetableDeepLink.request(TimetableDeepLink.Target.HOMEWORK); onOpenPlan() })
         }
         // "Katta maqsad" lives in Reja → Maqsadlar now, not on Bosh sahifa.
         WordChainCard(onClick = onOpenWordChain)
@@ -180,15 +183,16 @@ fun HomeScreen(
             tasksTotal = state.totalCount,
             habitsDone = state.habits.count { it.isActiveToday && it.isDoneToday },
             habitsDue = state.habits.count { it.isActiveToday },
-            onOpen = { onOpenTab(OnIkkiTab.PLAN) }
+            onOpen = { onOpenPlan() }
         )
-        HabitsSection(habits = state.habits, onTapHabit = onTapHabit, onOpenAll = { onOpenTab(OnIkkiTab.PLAN) })
+        HabitsSection(habits = state.habits, onTapHabit = onTapHabit, onOpenAll = { onOpenPlan() })
         AssistantEntryRow(onClick = onOpenAssistant)
         DayReviewEntryRow(review = state.review, now = state.now, onClick = onOpenDayReview)
     }
+    // Reminders sit just above the ＋ (both under the right thumb).
     com.onikki.app.ui.reminders.FloatingRemindersButton(
         onClick = onOpenReminders,
-        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(end = 18.dp, bottom = 18.dp)
+        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(end = 23.dp, bottom = 86.dp)
     )
     }
 }
@@ -225,18 +229,15 @@ private fun GreetingHeader(name: String, now: LocalDateTime, onEditName: () -> U
         Box(
             modifier = Modifier
                 .size(42.dp)
-                .background(colors.accent800, CircleShape)
-                .border(BorderStroke(1.dp, colors.accent700), CircleShape)
+                .background(colors.surface, CircleShape)
+                .border(BorderStroke(1.dp, colors.cardBorder), CircleShape)
                 .clickable(onClick = onEditName),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = name.firstOrNull()?.uppercase() ?: "+",
-                color = colors.accent,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = OnIkkiFontFamily
-            )
+            // The initial (tap to set the name) — no "+" up here: adding is the ＋ under the thumb.
+            val initial = name.firstOrNull()?.uppercase()
+            if (initial != null) Text(text = initial, color = colors.accent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = OnIkkiFontFamily)
+            else com.onikki.app.ui.components.LineIcon(com.onikki.app.ui.components.Glyph.USER, colors.accent, size = 20.dp)
         }
     }
 }
@@ -313,7 +314,7 @@ private fun NextPrayerCard(state: HomeUiState) {
 
 /** The "Rangli" tiles: plan (blue) and habits (green) side by side, money (gold) full width. */
 @Composable
-private fun ModuleTiles(state: HomeUiState, onOpenTab: (OnIkkiTab) -> Unit) {
+private fun ModuleTiles(state: HomeUiState, onOpenTab: (OnIkkiTab) -> Unit, onOpenPlan: () -> Unit = {}) {
     val colors = LocalOnIkkiColors.current
     val dueHabits = state.habits.count { it.isActiveToday }
     val doneHabits = state.habits.count { it.isActiveToday && it.isDoneToday }
@@ -326,7 +327,7 @@ private fun ModuleTiles(state: HomeUiState, onOpenTab: (OnIkkiTab) -> Unit) {
                 value = if (state.totalCount == 0) "—" else "${state.completedCount}/${state.totalCount}",
                 caption = if (state.totalCount == 0) "bugun vazifa yo'q" else "vazifa bajarildi",
                 modifier = Modifier.weight(1f),
-                onClick = { onOpenTab(OnIkkiTab.PLAN) }
+                onClick = { onOpenPlan() }
             )
             ModuleTile(
                 module = AppModule.HABITS,
@@ -334,7 +335,7 @@ private fun ModuleTiles(state: HomeUiState, onOpenTab: (OnIkkiTab) -> Unit) {
                 value = if (bestStreak > 0) "$bestStreak kun" else "$doneHabits/$dueHabits",
                 caption = if (bestStreak > 0) "eng uzun streak" else "odat bajarildi",
                 modifier = Modifier.weight(1f),
-                onClick = { onOpenTab(OnIkkiTab.PLAN) }
+                onClick = { onOpenPlan() }
             )
         }
         ModuleCard(module = AppModule.MONEY, modifier = Modifier.clickable { onOpenTab(OnIkkiTab.MONEY) }, gap = 6.dp) {
