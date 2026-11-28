@@ -67,3 +67,15 @@ object WorkTimer {
         }.getOrNull()
     }.associateBy { it.key }
 }
+
+/** "Nima qilindi" — short notes written while doing an item: (epoch ms, text). Pure. */
+object WorkNotes {
+    fun encode(notes: Map<String, List<Pair<Long, String>>>): String = notes.flatMap { (key, list) ->
+        list.map { (t, text) -> "$key\t$t\t${text.replace('\t', ' ').replace('\n', ' ')}" }
+    }.joinToString("\n")
+
+    fun decode(text: String): Map<String, List<Pair<Long, String>>> = text.lineSequence().mapNotNull { line ->
+        val f = line.split('\t', limit = 3)
+        if (f.size < 3) null else f[1].toLongOrNull()?.let { t -> f[0] to (t to f[2]) }
+    }.groupBy({ it.first }, { it.second })
+}

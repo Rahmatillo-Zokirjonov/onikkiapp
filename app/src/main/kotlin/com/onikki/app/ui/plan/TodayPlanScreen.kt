@@ -82,6 +82,18 @@ fun TodayPlanRoute(onBack: (() -> Unit)?, onOpenChain: () -> Unit) {
     val flash by flashVm.session.collectAsState()
     val speaker = rememberSpeaker()
     var sub by rememberSaveable { mutableStateOf<String?>(null) }
+    val guide: (GuideAction) -> Unit = { action ->
+        when (action) {
+            GuideAction.GRAMMAR -> sub = "grammar"
+            GuideAction.SPEAKING -> sub = "speaking"
+            GuideAction.PODCAST -> sub = "podcast"
+            GuideAction.WRITING_AI -> sub = "writing"
+            GuideAction.CHAIN -> onOpenChain()
+            GuideAction.VOCAB_AI -> viewModel.makeWords()
+            GuideAction.FLASHCARDS -> viewModel.weekWords { flashVm.startWords(it) }
+            GuideAction.TIMETABLE -> { TimetableDeepLink.request(); onBack?.invoke() }
+        }
+    }
     val f = flash
     when {
         f != null -> {
@@ -100,24 +112,21 @@ fun TodayPlanRoute(onBack: (() -> Unit)?, onOpenChain: () -> Unit) {
             BackHandler { sub = null }
             WeekEditorScreen(state, viewModel, onBack = { sub = null })
         }
+        sub?.startsWith("item:") == true -> {
+            val item = state.items.firstOrNull { it.key == sub!!.removePrefix("item:") }
+            if (item == null) sub = null
+            else {
+                BackHandler { sub = null }
+                ItemDetailScreen(item, state, viewModel, onBack = { sub = null }, onAction = guide)
+            }
+        }
         sub == "writing" -> {
             BackHandler { sub = null }
             WritingScreen(state, viewModel, onBack = { sub = null })
         }
         else -> {
             if (onBack != null) BackHandler(onBack = onBack)
-            TodayPlanScreen(state, viewModel, onBack, onDayEnd = { sub = "dayend" }, onWeek = { sub = "week" }) { action ->
-                when (action) {
-                    GuideAction.GRAMMAR -> sub = "grammar"
-                    GuideAction.SPEAKING -> sub = "speaking"
-                    GuideAction.PODCAST -> sub = "podcast"
-                    GuideAction.WRITING_AI -> sub = "writing"
-                    GuideAction.CHAIN -> onOpenChain()
-                    GuideAction.VOCAB_AI -> viewModel.makeWords()
-                    GuideAction.FLASHCARDS -> viewModel.weekWords { flashVm.startWords(it) }
-                    GuideAction.TIMETABLE -> { TimetableDeepLink.request(); onBack?.invoke() }
-                }
-            }
+            TodayPlanScreen(state, viewModel, onBack, onDayEnd = { sub = "dayend" }, onWeek = { sub = "week" }, onOpenItem = { sub = "item:$it" }, onAction = guide)
         }
     }
 }
@@ -144,21 +153,21 @@ internal fun duration(minutes: Long): String = when {
 }
 
 @Composable
-private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, onBack: (() -> Unit)?, onDayEnd: () -> Unit, onWeek: () -> Unit, onAction: (GuideAction) -> Unit) {
+private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, onBack: (() -> Unit)?, onDayEnd: () -> Unit, onWeek: () -> Unit, onOpenItem: (String) -> Unit, onAction: (GuideAction) -> Unit) {
     val colors = LocalOnIkkiColors.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::import) }
     val pick = { picker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream", "*/*")) }
-    var open by rememberSaveable(s.date) { mutableStateOf<String?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var settings by rememberSaveable { mutableStateOf(false) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val swapState = com.onikki.app.ui.components.rememberDragSwapState(listState)
     // Plan blocks and own tasks can change places; habits keep their own time.
     swapState.canDrop = { k -> s.items.any { it.key == k && it.habitId == null } }
+    Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().background(colors.background),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 32.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
@@ -187,20 +196,21 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
         }
         if (onBack != null) item { DateRow(s, viewModel) }
         com.onikki.app.domain.plan.WorkTimer.running(s.logs)?.let { run ->
-            s.items.firstOrNull { it.key == run.key }?.let { runItem -> item { RunningStrip(runItem, run, viewModel) { open = runItem.key } } }
+            s.items.firstOrNull { it.key == run.key }?.let { runItem -> item { RunningStrip(runItem, run, viewModel) { onOpenItem(runItem.key) } } }
         }
         item { WeekPrepareCard(s, viewModel) }
         if (s.pending.isNotEmpty()) item { ConflictCard(s.pending, viewModel) }
-        if (s.isToday) item { NowCard(s) { open = it.key } }
         s.english?.let { e -> item { EnglishCard(e) } }
-        item {
-            OnIkkiButton(text = "＋ Ish qo'shish", onClick = { adding = true }, variant = OnIkkiButtonVariant.SECONDARY, modifier = Modifier.fillMaxWidth())
-        }
         if (s.items.isEmpty() && s.plan != null) {
             item { Text(text = "Bu kunga reja yo'q", color = colors.text.muted(0.5f), fontSize = 14.sp, fontFamily = OnIkkiFontFamily) }
         }
-        if (s.items.size > 1) item {
-            Text(text = "Bosib turib suring va boshqasining ustiga qo'ying — vaqtlari almashadi", color = colors.text.muted(0.4f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
+        if (s.items.isNotEmpty()) item {
+            val countable = s.items.filter { !it.free }
+            val doneCount = countable.count { s.marks[it.key] == com.onikki.app.domain.plan.Mark.DONE || (it.habitId != null && it.done) }
+            Column(modifier = Modifier.padding(top = 4.dp)) {
+                Text(text = "Vazifalar · $doneCount/${countable.size} bajarildi", color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = OnIkkiFontFamily)
+                if (s.items.size > 1) Text(text = "Bosib turib suring — vaqtlari almashadi · bosing — ochiladi", color = colors.text.muted(0.4f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
+            }
         }
         items(s.items, key = { it.key }) { item ->
             Box(
@@ -213,22 +223,26 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
                 ItemRow(
                     item = item,
                     s = s,
-                    open = open == item.key,
-                    onToggle = { open = if (open == item.key) null else item.key },
-                    viewModel = viewModel,
-                    onAction = onAction
+                    onOpen = { onOpenItem(item.key) },
+                    onCheck = {
+                        val log = s.logs[item.key]
+                        when {
+                            item.habitId != null -> if (!item.done) viewModel.markHabitDone(item)
+                            log?.running == true -> viewModel.finishWork(item)
+                            s.marks[item.key] == com.onikki.app.domain.plan.Mark.DONE -> viewModel.mark(item, null)
+                            else -> viewModel.mark(item, com.onikki.app.domain.plan.Mark.DONE)
+                        }
+                    }
                 )
             }
         }
         if (s.skippedBlocks.isNotEmpty()) item { SkippedRow(s, viewModel) }
-        item {
-            OnIkkiButton(
-                text = "🌙 Kun yakuni — belgilash va ingliz testi",
-                onClick = onDayEnd,
-                variant = if (s.isToday && s.now.hour >= 20) OnIkkiButtonVariant.PRIMARY else OnIkkiButtonVariant.SECONDARY,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-            )
-        }
+        item { DayEndRow(evening = s.isToday && s.now.hour >= 20, onClick = onDayEnd) }
+    }
+    if (s.loaded && s.plan != null) com.onikki.app.ui.navigation.AddButton(
+        onClick = { adding = true },
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 18.dp)
+    )
     }
     if (settings) com.onikki.app.ui.components.OnIkkiSheet(title = "🔔 Reja bildirishnomalari", onDismiss = { settings = false }) {
         BlockNotifyRow(s.blockNotify, viewModel::setBlockNotify)
@@ -280,29 +294,61 @@ private fun ImportCard(importing: Boolean, onPick: () -> Unit, onOwn: () -> Unit
 @Composable
 private fun DateRow(s: TodayPlanState, viewModel: TodayPlanViewModel, menu: (@Composable () -> Unit)? = null) {
     val colors = LocalOnIkkiColors.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(text = "‹", color = colors.accent, fontSize = 26.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftDay(-1) }.padding(horizontal = 12.dp))
-        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = "${weekdayNameUz(s.date.dayOfWeek)}, ${s.date.dayOfMonth}-${monthNameUz(s.date.monthValue)}",
-                color = colors.text,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = OnIkkiFontFamily
-            )
+    val today = java.time.LocalDate.now()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(-1L to "Kecha", 0L to "Bugun", 1L to "Ertaga").forEach { (d, label) ->
+                val on = s.date == today.plusDays(d)
+                Text(
+                    text = label,
+                    color = if (on) colors.onAccent else colors.text.muted(0.65f),
+                    fontSize = 13.sp,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    fontFamily = OnIkkiFontFamily,
+                    modifier = Modifier.clip(RoundedCornerShape(20.dp))
+                        .background(if (on) colors.accent else colors.surface)
+                        .border(androidx.compose.foundation.BorderStroke(1.dp, if (on) colors.accent else colors.cardBorder), RoundedCornerShape(20.dp))
+                        .clickable { viewModel.shiftDay(java.time.temporal.ChronoUnit.DAYS.between(s.date, today.plusDays(d))) }
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
+            Box(modifier = Modifier.weight(1f))
+            menu?.invoke()
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = "‹", color = colors.text.muted(0.6f), fontSize = 20.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftDay(-1) }.padding(horizontal = 8.dp))
             Text(
                 text = listOfNotNull(
-                    if (s.isToday) "bugun" else null,
-                    s.english?.week?.takeIf { it > 0 }?.let { "ingliz dasturi: $it-hafta" }
-                ).joinToString(" · ").ifEmpty { "bugunga qaytish" },
-                color = colors.text.muted(0.5f),
+                    "${weekdayNameUz(s.date.dayOfWeek)}, ${s.date.dayOfMonth}-${monthNameUz(s.date.monthValue)}",
+                    s.english?.week?.takeIf { it > 0 }?.let { "ingliz: $it-hafta" }
+                ).joinToString(" · "),
+                color = colors.text.muted(0.6f),
                 fontSize = 12.sp,
                 fontFamily = OnIkkiFontFamily,
-                modifier = Modifier.clickable(enabled = !s.isToday, onClick = viewModel::today)
+                modifier = Modifier.weight(1f)
             )
+            Text(text = "›", color = colors.text.muted(0.6f), fontSize = 20.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftDay(1) }.padding(horizontal = 8.dp))
         }
-        Text(text = "›", color = colors.accent, fontSize = 26.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftDay(1) }.padding(horizontal = 12.dp))
-        menu?.invoke()
+    }
+}
+
+/** "Kun yakuni" as in the design: a quiet row, gold in the evening. */
+@Composable
+private fun DayEndRow(evening: Boolean, onClick: () -> Unit) {
+    val colors = LocalOnIkkiColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(14.dp)).background(colors.surface)
+            .border(androidx.compose.foundation.BorderStroke(1.dp, if (evening) colors.accent else colors.cardBorder), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick).padding(13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        com.onikki.app.ui.components.LineIcon(com.onikki.app.ui.components.Glyph.MOON, colors.noteAccent, size = 20.dp, strokeWidth = 1.8f)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = "Kun yakuni", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = OnIkkiFontFamily)
+            Text(text = "Belgilash, ingliz testi va natijalar", color = colors.text.muted(0.6f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
+        }
+        com.onikki.app.ui.components.LineIcon(com.onikki.app.ui.components.Glyph.CHEVRON, colors.text.muted(0.6f), size = 18.dp, strokeWidth = 2f)
     }
 }
 

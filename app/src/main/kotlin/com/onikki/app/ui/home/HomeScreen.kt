@@ -160,10 +160,18 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         GreetingHeader(name = state.name, now = state.now, onEditName = onEditName)
-        NextPrayerCard(state)
-        // The day from the plan, page by page (with "🔥 Shoshilinch va muhim" above it).
-        com.onikki.app.ui.plan.HomeDayCard(onOpenFull = onOpenTodayPlan, overdueTasks = state.overdueCount)
-        ModuleTiles(state, onOpenTab = onOpenTab, onOpenPlan = onOpenPlan)
+        // "Bugungi reja": the plan's blocks and the tasks together.
+        val planVm: com.onikki.app.ui.plan.TodayPlanViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+        val plan by planVm.state.collectAsState()
+        val countable = if (plan.isToday) plan.items.filter { !it.free } else emptyList()
+        val planDone = countable.count { plan.marks[it.key] == com.onikki.app.domain.plan.Mark.DONE || (it.habitId != null && it.done) }
+        TodayHero(done = planDone + state.completedCount, total = countable.size + state.totalCount, onClick = onOpenTodayPlan)
+        PrayerLine(state)
+        HomeSection("Reja", trailing = "Barchasi", onTrailing = onOpenTodayPlan) {
+            // The day from the plan, page by page (with "🔥 Shoshilinch va muhim" above it).
+            com.onikki.app.ui.plan.HomeDayCard(onOpenFull = onOpenTodayPlan, overdueTasks = state.overdueCount)
+        }
+        if (state.tasks.isNotEmpty()) TodayPlanSection(state, onToggleTask = onToggleTask, onOpenPlan = onOpenPlan)
         AttentionCard(
             overdueCount = state.overdueCount,
             moneyDue = state.moneyDue,
@@ -171,21 +179,13 @@ fun HomeScreen(
             onOpenPlan = { onOpenPlan() },
             onCompleteMoney = onCompleteMoney
         )
+        HomeSection("Odatlar") { HabitTrio(state, onHabits = { onOpenPlan() }, onSteps = { onOpenPlan() }) }
+        QuickCards(state, onMoney = { onOpenTab(OnIkkiTab.MONEY) }, onWords = onOpenLearn)
+        ChainRow(onClick = onOpenWordChain)
         state.timetable?.let { TimetableNowCard(it, onClick = { TimetableDeepLink.request(); onOpenPlan() }) }
         if (state.homework.isNotEmpty()) {
             HomeworkHomeCard(state.homework, state.now, onClick = { TimetableDeepLink.request(TimetableDeepLink.Target.HOMEWORK); onOpenPlan() })
         }
-        // "Katta maqsad" lives in Reja → Maqsadlar now, not on Bosh sahifa.
-        WordChainCard(onClick = onOpenWordChain)
-        LearnEntryCard(onClick = onOpenLearn)
-        com.onikki.app.ui.plan.DayStatsCard(
-            tasksDone = state.completedCount,
-            tasksTotal = state.totalCount,
-            habitsDone = state.habits.count { it.isActiveToday && it.isDoneToday },
-            habitsDue = state.habits.count { it.isActiveToday },
-            onOpen = { onOpenPlan() }
-        )
-        HabitsSection(habits = state.habits, onTapHabit = onTapHabit, onOpenAll = { onOpenPlan() })
         AssistantEntryRow(onClick = onOpenAssistant)
         DayReviewEntryRow(review = state.review, now = state.now, onClick = onOpenDayReview)
     }
@@ -209,26 +209,25 @@ private fun greetingFor(time: LocalTime): String = when (time.hour) {
 @Composable
 private fun GreetingHeader(name: String, now: LocalDateTime, onEditName: () -> Unit) {
     val colors = LocalOnIkkiColors.current
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = if (name.isBlank()) greetingFor(now.toLocalTime()) else "${greetingFor(now.toLocalTime())},\n$name",
-                color = colors.text,
-                style = OnIkkiType.greetingName,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                text = if (name.isBlank()) formatFullDateUz(now.toLocalDate()) else "Assalomu alaykum,",
+                color = colors.text.muted(0.6f),
+                fontSize = 13.sp,
+                fontFamily = OnIkkiFontFamily
             )
             Text(
-                text = formatFullDateUz(now.toLocalDate()),
-                color = colors.text.muted(0.5f),
-                fontSize = 12.sp,
-                fontFamily = OnIkkiFontFamily,
-                modifier = Modifier.padding(top = 2.dp)
+                text = name.ifBlank { greetingFor(now.toLocalTime()) },
+                color = colors.text,
+                style = OnIkkiType.greetingName,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         Box(
             modifier = Modifier
-                .size(42.dp)
+                .size(40.dp)
                 .background(colors.surface, CircleShape)
                 .border(BorderStroke(1.dp, colors.cardBorder), CircleShape)
                 .clickable(onClick = onEditName),
@@ -442,7 +441,7 @@ private fun TodayPlanSection(state: HomeUiState, onToggleTask: (Task) -> Unit, o
     val colors = LocalOnIkkiColors.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(
-            title = "Bugungi reja",
+            title = "Vazifalar",
             trailing = if (state.totalCount > 0) "${state.completedCount}/${state.totalCount} · Hammasi →" else "Reja →",
             onTrailing = onOpenPlan
         )

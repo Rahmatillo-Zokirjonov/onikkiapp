@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -104,128 +105,95 @@ internal fun NowCard(s: TodayPlanState, onOpen: (PlanItem) -> Unit) {
     }
 }
 
-/** One line of the day: time, colour, title, its alert level; tap opens what to do. */
+/**
+ * One line of the day ("Bir qo'lli dizayn"): a check square, the title with its colour dot, a line of
+ * what's known (time, timer, alert, why not done), the time on the right. Tap opens the item.
+ */
 @Composable
-internal fun ItemRow(item: PlanItem, s: TodayPlanState, open: Boolean, onToggle: () -> Unit, viewModel: TodayPlanViewModel, onAction: (GuideAction) -> Unit) {
+internal fun ItemRow(item: PlanItem, s: TodayPlanState, onOpen: () -> Unit, onCheck: () -> Unit) {
     val colors = LocalOnIkkiColors.current
     val tint = itemColor(item)
     val past = s.isToday && !item.end.isAfter(s.now)
     val now = s.isToday && item.isNow(s.now)
+    val mark = s.marks[item.key]
+    val done = mark == com.onikki.app.domain.plan.Mark.DONE || (item.habitId != null && item.done)
     val level = s.levels[item.key] ?: NotifyLevel.OFF
     val log = s.logs[item.key]
     val tickNow = rememberNow(log?.running == true)
-    Column(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .background(if (now) tint.copy(alpha = 0.14f) else colors.surface)
-            .border(BorderStroke(1.dp, if (item.conflict) colors.warmAccent else if (now || open) tint else colors.cardBorder), RoundedCornerShape(16.dp))
+    val warm = item.conflict || mark == com.onikki.app.domain.plan.Mark.MISSED
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(if (now) Color(0xFF1C1A14) else colors.surface)
+            .border(BorderStroke(1.dp, if (warm) colors.warmBorder else if (now) Color(0xFF3A2E1A) else colors.cardBorder), RoundedCornerShape(14.dp))
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.width(4.dp).height(34.dp).clip(RoundedCornerShape(2.dp)).background(tint.copy(alpha = if (past) 0.35f else 1f)))
-            Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
-                Text(
-                    text = span(item.start, item.end) + when {
-                        now -> "  · hozir"
-                        item.source == ItemSource.MOVED -> "  · ko'chirildi"
-                        item.source == ItemSource.EXTRA -> "  · kutilmagan ish"
-                        item.habitId != null -> if (item.done) "  · odat ✓" else "  · odat"
-                        else -> ""
-                    } + (if (item.conflict) "  · ⚠ to'qnashuv" else "") + (workTag(log, tickNow)?.let { "  · $it" } ?: "") + (s.reasons[item.key]?.let { "  · ✗ $it" } ?: ""),
-                    color = if (item.conflict) colors.warmAccent else if (now) tint else colors.text.muted(if (past) 0.35f else 0.55f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = OnIkkiFontFamily
-                )
-                Text(
-                    text = (s.marks[item.key]?.let { "${it.icon} " } ?: "") + "${itemIcon(item)} ${item.title}",
-                    color = colors.text.muted(if (past || s.marks[item.key] == com.onikki.app.domain.plan.Mark.DONE) 0.5f else 1f),
-                    fontSize = 15.sp,
-                    fontFamily = OnIkkiFontFamily
-                )
-            }
-            if (!item.free) Text(text = if (s.blockNotify) level.icon else "🔕", fontSize = 15.sp, modifier = Modifier.padding(horizontal = 4.dp))
-            Text(text = if (open) "▲" else "▼", color = colors.text.muted(0.35f), fontSize = 11.sp)
-        }
-        if (open) ItemDetails(item, s, level, viewModel, onAction)
-    }
-}
-
-@Composable
-private fun ItemDetails(item: PlanItem, s: TodayPlanState, level: NotifyLevel, viewModel: TodayPlanViewModel, onAction: (GuideAction) -> Unit) {
-    val colors = LocalOnIkkiColors.current
-    val context = LocalContext.current
-    var noSlot by rememberSaveable(item.key) { mutableStateOf(false) }
-    var editing by rememberSaveable(item.key) { mutableStateOf(false) }
-    var extending by rememberSaveable(item.key) { mutableStateOf(false) }
-    var missing by rememberSaveable(item.key) { mutableStateOf(false) }
-    if (missing) MissReasonSheet(item.title, s.reasons[item.key], onDismiss = { missing = false }) { r -> viewModel.markMissed(item, r); missing = false }
-    if (extending) ExtendSheet(item, onDismiss = { extending = false }) { m, shift -> viewModel.extend(item, m, shift); extending = false }
-    if (editing) BlockEditSheet(
-        item = item,
-        onDismiss = { editing = false },
-        onSave = { t, st, en, weekly -> viewModel.editBlock(item, t, st, en, weekly).also { if (it == null) editing = false } },
-        onDeleteWeekly = { viewModel.deleteBlockWeekly(item); editing = false }
-    )
-    Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (item.habitId != null) {
-            // A habit: tick it off here; its time and reminder are set in Odatlar.
-            Text(text = if (item.done) "✓ Bugun bajarildi" else "🔁 Odat — bajargach belgilang", color = if (item.done) colors.accent else colors.text.muted(0.6f), fontSize = 13.sp, fontFamily = OnIkkiFontFamily)
-            if (!item.done) OnIkkiButton(text = "✓ Bajardim", onClick = { viewModel.markHabitDone(item) }, modifier = Modifier.fillMaxWidth())
-            return@Column
-        }
-        if (!item.free) WorkTimerPanel(item, s.logs[item.key], s.isToday, viewModel)
-        else Text(text = "⏱ ${duration(item.minutes)}", color = colors.text.muted(0.5f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
-        if (!item.free) {
-            val mark = s.marks[item.key]
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                when {
-                    mark == com.onikki.app.domain.plan.Mark.DONE -> SmallAction("✓ Bajarilgan · bekor qilish") { viewModel.mark(item, null) }
-                    s.isToday && item.isNow(s.now) -> SmallAction("✓ Hozir tugatdim") { viewModel.finishNow(item) }
-                    else -> SmallAction("✓ Bajarildi") { viewModel.mark(item, com.onikki.app.domain.plan.Mark.DONE) }
-                }
-                if (mark == null) SmallAction("½ Qisman") { viewModel.mark(item, com.onikki.app.domain.plan.Mark.PARTIAL) }
-                if (mark == com.onikki.app.domain.plan.Mark.MISSED) SmallAction("✗ Sababni o'zgartirish") { missing = true }
-                else SmallAction("✗ Qilinmadi") { missing = true }
-                SmallAction("⏱ Uzaytirish") { extending = true }
-            }
-            s.reasons[item.key]?.takeIf { mark == com.onikki.app.domain.plan.Mark.MISSED }?.let { r ->
-                Text(text = "✗ Qilinmadi — $r", color = colors.warmAccent, fontSize = 13.sp, fontFamily = OnIkkiFontFamily)
+        // The check: done / half / not done at a glance; tap ticks it.
+        val partial = mark == com.onikki.app.domain.plan.Mark.PARTIAL
+        Box(
+            modifier = Modifier.padding(top = 1.dp).size(22.dp).clip(RoundedCornerShape(7.dp))
+                .background(if (done) colors.habitAccent else if (partial) colors.accent.copy(alpha = 0.25f) else Color.Transparent)
+                .border(BorderStroke(2.dp, if (done) colors.habitAccent else if (mark == com.onikki.app.domain.plan.Mark.MISSED) colors.warmAccent else colors.neutral700), RoundedCornerShape(7.dp))
+                .clickable(enabled = !item.free, onClick = onCheck),
+            contentAlignment = Alignment.Center
+        ) {
+            when {
+                done -> com.onikki.app.ui.components.LineIcon(com.onikki.app.ui.components.Glyph.CHECK, colors.onAccent, size = 14.dp, strokeWidth = 2.8f)
+                partial -> Text(text = "½", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                mark == com.onikki.app.domain.plan.Mark.MISSED -> Text(text = "✗", color = colors.warmAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
-        item.block?.let { blk -> BlockContent(blk, item, s, viewModel, onAction) }
-        if (!item.free) {
-            SheetFieldLabel("Bildirishnoma (har hafta shu blok uchun)")
-            LevelChips(level) { viewModel.setLevel(item, it) }
-            if (level == NotifyLevel.URGENT && !PermissionChecker.canDrawOverlays(context)) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(modifier = Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(tint.copy(alpha = if (past && !now) 0.5f else 1f)))
                 Text(
-                    text = "⚠ To'liq ekranda chiqishi uchun \"boshqa ilovalar ustida ko'rsatish\" ruxsatini bering — bosing",
-                    color = colors.warmAccent,
-                    fontSize = 12.sp,
+                    text = item.title,
+                    color = if (done || past) colors.text.muted(0.6f) else colors.text,
+                    fontSize = 14.sp,
+                    fontWeight = if (now) FontWeight.SemiBold else FontWeight.Medium,
+                    textDecoration = if (done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
                     fontFamily = OnIkkiFontFamily,
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
-                        runCatching {
-                            context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        }
-                    }.padding(vertical = 4.dp)
+                    maxLines = 2
                 )
             }
-            if (!s.blockNotify) Text(text = "Reja bildirishnomalari hozir o'chiq (pastda yoqing)", color = colors.text.muted(0.5f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
-            // The day changes: move to free time, leave out today, or back to the plan.
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                if (item.block != null) SmallAction("✎ Tahrirlash") { editing = true }
-                if (item.source == ItemSource.MOVED) {
-                    SmallAction("↺ Asl vaqtiga") { viewModel.restore(item.key) }
-                } else if (item.source == ItemSource.PLAN) {
-                    SmallAction("🕐 Bo'sh vaqtga ko'chirish") { noSlot = !viewModel.moveToFree(item) }
-                }
-                SmallAction(if (item.source == ItemSource.EXTRA) "🗑 O'chirish" else "⏭ Bugun qoldirish") { viewModel.skip(item) }
+            val meta = listOfNotNull(
+                when {
+                    now -> "hozir"
+                    item.source == ItemSource.MOVED -> "ko'chirildi"
+                    item.source == ItemSource.EXTRA -> "kutilmagan ish"
+                    item.habitId != null -> "odat"
+                    else -> null
+                },
+                "⚠ to'qnashuv".takeIf { item.conflict },
+                s.reasons[item.key]?.let { "✗ $it" },
+                s.workNotes[item.key]?.size?.takeIf { it > 0 }?.let { "📝 $it" }
+            )
+            val running = log?.running == true
+            if (meta.isNotEmpty() || log?.started == true || (!item.free && level != NotifyLevel.OFF && s.blockNotify)) Row(
+                modifier = Modifier.padding(top = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (log?.started == true) Text(
+                    text = if (running) "⏱ Hisoblanmoqda · ${log.minutes(tickNow)} daq" else workTag(log, tickNow).orEmpty(),
+                    color = if (running) colors.accent else colors.text.muted(0.6f), fontSize = 11.sp,
+                    fontWeight = if (running) FontWeight.SemiBold else FontWeight.Normal, fontFamily = OnIkkiFontFamily
+                )
+                if (!item.free && s.blockNotify && level != NotifyLevel.OFF) Text(text = level.icon, fontSize = 11.sp)
+                if (meta.isNotEmpty()) Text(
+                    text = meta.joinToString(" · "),
+                    color = if (warm) colors.warmAccent else colors.text.muted(0.55f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily, maxLines = 1
+                )
             }
-            if (noSlot) Text(text = "Bugun bunga yetadigan bo'sh vaqt qolmadi", color = colors.warmAccent, fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
         }
+        Text(text = span(item.start, item.end), color = if (now) colors.accent else colors.neutral600, fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
     }
 }
 
 @Composable
-private fun SmallAction(text: String, onClick: () -> Unit) {
+internal fun SmallAction(text: String, onClick: () -> Unit) {
     val colors = LocalOnIkkiColors.current
     Text(
         text = text,

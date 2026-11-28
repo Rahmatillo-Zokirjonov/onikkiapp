@@ -64,3 +64,12 @@ class MissReasonsTest {
         assertEquals("⏰ Vaqt yetmadi" to 2, top.first())
     }
 }
+
+class WorkNotesTest {
+    @Test fun roundTrip() {
+        val notes = mapOf("09:00|Dars" to listOf(1L to "Flexbox\ttakror", 2L to "position"), "x" to listOf(3L to "ok"))
+        val back = WorkNotes.decode(WorkNotes.encode(notes))
+        assertEquals(listOf(1L to "Flexbox takror", 2L to "position"), back["09:00|Dars"])
+        assertEquals(listOf(3L to "ok"), back["x"])
+    }
+}

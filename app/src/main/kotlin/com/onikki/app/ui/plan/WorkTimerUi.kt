@@ -80,66 +80,68 @@ internal fun WorkTimerPanel(item: PlanItem, log: WorkLog?, isToday: Boolean, vie
     val elapsed = log?.elapsedMs(now) ?: 0L
     val planned = item.minutes
     val share = if (planned > 0) (elapsed / 60_000f / planned).coerceIn(0f, 1f) else 0f
-    val tint = if (log?.running == true) colors.accent else colors.text.muted(0.6f)
+    val running = log?.running == true
+    // "Sarflangan vaqt": the clock in the middle, the main button wide under it (as in the design).
     Column(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.background)
-            .border(BorderStroke(1.dp, if (log?.running == true) colors.accent else colors.cardBorder), RoundedCornerShape(14.dp)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.surface)
+            .border(BorderStroke(1.dp, if (running) colors.accent else colors.cardBorder), RoundedCornerShape(18.dp)).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = when {
-                        log == null || !log.started -> "Boshlanmagan"
-                        log.running -> "Ketmoqda"
-                        log.finished -> "Tugatildi"
-                        else -> "Pauzada"
-                    },
-                    color = colors.text.muted(0.55f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily
-                )
-                Text(text = clock(elapsed), color = tint, fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = OnIkkiFontFamily)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(text = "rejada", color = colors.text.muted(0.5f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
-                Text(text = "$planned daq", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = OnIkkiFontFamily)
-                if (log?.started == true && planned > 0) Text(text = "${Math.round(elapsed / 60_000.0 * 100 / planned)}%", color = tint, fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
-            }
+        Text(
+            text = when {
+                log == null || !log.started -> "Sarflangan vaqt · boshlanmagan"
+                running -> "Sarflangan vaqt · ketmoqda"
+                log.finished -> "Sarflangan vaqt · tugatildi"
+                else -> "Sarflangan vaqt · pauzada"
+            },
+            color = colors.text.muted(0.6f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily
+        )
+        Text(
+            text = clock(elapsed),
+            color = if (running) colors.accent else colors.text,
+            fontSize = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, fontFamily = OnIkkiFontFamily,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+        )
+        Text(
+            text = "rejada $planned daq" + if (log?.started == true && planned > 0) " · ${Math.round(elapsed / 60_000.0 * 100 / planned)}%" else "",
+            color = colors.neutral600, fontSize = 12.sp, fontFamily = OnIkkiFontFamily
+        )
+        Box(modifier = Modifier.padding(vertical = 10.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(colors.background)) {
+            Box(modifier = Modifier.fillMaxWidth(share).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(if (running) colors.accent else colors.accent.copy(alpha = 0.5f)))
         }
-        Box(modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(colors.surface)) {
-            Box(modifier = Modifier.fillMaxWidth(share).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(if (log?.running == true) colors.accent else colors.accent.copy(alpha = 0.5f)))
-        }
-        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (isToday) when {
-                log == null || !log.started -> TimerButton("▶ Boshlash", primary = true) { viewModel.startWork(item) }
-                log.running -> {
-                    TimerButton("⏸ Pauza") { viewModel.pauseWork(item) }
-                    TimerButton("■ Tugatish", primary = true) { viewModel.finishWork(item) }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (isToday) {
+                val (label, act) = when {
+                    log == null || !log.started -> "▶  Boshlash" to { viewModel.startWork(item) }
+                    running -> "⏸  To'xtatish" to { viewModel.pauseWork(item) }
+                    log.finished -> "▶  Davom ettirish" to { viewModel.startWork(item) }
+                    else -> "▶  Davom" to { viewModel.startWork(item) }
                 }
-                log.finished -> TimerButton("▶ Davom ettirish") { viewModel.startWork(item) }
-                else -> {
-                    TimerButton("▶ Davom", primary = true) { viewModel.startWork(item) }
-                    TimerButton("■ Tugatish") { viewModel.finishWork(item) }
-                }
+                TimerButton(label, primary = true, modifier = Modifier.weight(1f), onClick = act)
+                if (log != null && log.started && !log.finished) TimerButton("■", onClick = { viewModel.finishWork(item) })
             }
-            TimerButton("✏️ Qancha qildim") { typing = true }
-            if (log?.started == true && log.running.not()) TimerButton("↺ Nolga") { viewModel.resetWork(item) }
+            TimerButton("✏️", modifier = if (isToday) Modifier else Modifier.weight(1f), onClick = { typing = true })
+            if (log?.started == true && !running) TimerButton("↺", onClick = { viewModel.resetWork(item) })
         }
+        Text(text = "■ tugatish · ✏️ qancha qildim · ↺ nolga", color = colors.neutral600, fontSize = 10.sp, fontFamily = OnIkkiFontFamily, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
 @Composable
-private fun TimerButton(text: String, primary: Boolean = false, onClick: () -> Unit) {
+private fun TimerButton(text: String, primary: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = LocalOnIkkiColors.current
     Text(
         text = text,
         color = if (primary) colors.onAccent else colors.text,
         fontSize = 14.sp,
-        fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Normal,
+        fontWeight = if (primary) FontWeight.Bold else FontWeight.Normal,
         fontFamily = OnIkkiFontFamily,
-        modifier = Modifier.clip(RoundedCornerShape(12.dp))
-            .background(if (primary) colors.accent else Color.Transparent)
-            .border(BorderStroke(1.dp, if (primary) colors.accent else colors.cardBorder), RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp)
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = modifier.clip(RoundedCornerShape(13.dp))
+            .background(if (primary) colors.accent else Color(0xFF21252E))
+            .border(BorderStroke(1.dp, if (primary) colors.accent else colors.cardBorder), RoundedCornerShape(13.dp))
+            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp)
     )
 }
 

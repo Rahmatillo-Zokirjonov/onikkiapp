@@ -45,6 +45,8 @@ data class TodayPlanState(
     val habitItems: List<PlanItem> = emptyList(),
     /** Done / half / not done per item (shared with 🌙 Kun yakuni). */
     val marks: Map<String, com.onikki.app.domain.plan.Mark> = emptyMap(),
+    /** "Nima qilindi" per item: (time, text). */
+    val workNotes: Map<String, List<Pair<Long, String>>> = emptyMap(),
     /** Why a block wasn't done ("✗ Qilinmadi"). */
     val reasons: Map<String, String> = emptyMap(),
     /** ▶ ⏸ ■ — the real time spent per item. */
@@ -135,7 +137,7 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             val changes = store.dayChanges(date)
-            _state.update { it.copy(words = store.dayWords(date), pack = store.pack(date), habitItems = habitItemsOn(date), marks = store.marks(date), logs = store.workLogs(date), reasons = store.reasons(date)) }
+            _state.update { it.copy(words = store.dayWords(date), pack = store.pack(date), habitItems = habitItemsOn(date), marks = store.marks(date), logs = store.workLogs(date), reasons = store.reasons(date), workNotes = store.workNotes(date)) }
             applyChanges(changes, save = false)
         }
     }
@@ -323,6 +325,22 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
     // ------------------------------------------------------------ how the day really goes
 
     /** Marks an item done / half / not done (the same marks as 🌙 Kun yakuni). */
+    /** "Nima qilindi": a line written while doing [item]. */
+    fun addWorkNote(item: PlanItem, text: String) {
+        if (text.isBlank()) return
+        val s = _state.value
+        val notes = s.workNotes + (item.key to (s.workNotes[item.key].orEmpty() + (System.currentTimeMillis() to text.trim())))
+        _state.update { it.copy(workNotes = notes) }
+        viewModelScope.launch { store.saveWorkNotes(s.date, notes) }
+    }
+
+    fun removeWorkNote(item: PlanItem, at: Long) {
+        val s = _state.value
+        val notes = s.workNotes + (item.key to s.workNotes[item.key].orEmpty().filter { it.first != at })
+        _state.update { it.copy(workNotes = notes) }
+        viewModelScope.launch { store.saveWorkNotes(s.date, notes) }
+    }
+
     /** "✗ Qilinmadi" with why. */
     fun markMissed(item: PlanItem, reason: String) {
         val s = _state.value
