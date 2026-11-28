@@ -514,7 +514,7 @@ private fun GroupTitle(text: String) {
 private fun BigAction(kicker: String, title: String, subtitle: String, enabled: Boolean, primary: Boolean, onClick: () -> Unit) {
     val colors = LocalOnIkkiColors.current
     val bg = if (primary && enabled) colors.accent else colors.surface
-    val fg = if (primary && enabled) Color(0xFF10131C) else colors.text
+    val fg = if (primary && enabled) Color(0xFF0F1115) else colors.text
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -583,7 +583,7 @@ private fun LessonNode(lesson: PathLesson, onClick: () -> Unit) {
                         LessonState.AVAILABLE -> "▶"
                         LessonState.LOCKED -> "🔒"
                     },
-                    color = if (lesson.state == LessonState.DONE) Color(0xFF10131C) else colors.text,
+                    color = if (lesson.state == LessonState.DONE) Color(0xFF0F1115) else colors.text,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -793,7 +793,7 @@ private fun BigButton(text: String, primary: Boolean, onClick: () -> Unit) {
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(text = text, color = if (primary) Color(0xFF10131C) else colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = OnIkkiFontFamily)
+        Text(text = text, color = if (primary) Color(0xFF0F1115) else colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = OnIkkiFontFamily)
     }
 }
 

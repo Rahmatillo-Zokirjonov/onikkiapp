@@ -417,5 +417,5 @@ private fun RoundIcon(icon: String, size: Int, bg: Color, enabled: Boolean, dark
     Box(
         modifier = Modifier.size(size.dp).clip(CircleShape).background(bg).alpha(if (enabled) 1f else 0.4f).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
-    ) { Text(text = icon, color = if (dark) Color(0xFF10131C) else colors.text, fontSize = (size / 2.6).sp, fontWeight = FontWeight.Bold) }
+    ) { Text(text = icon, color = if (dark) Color(0xFF0F1115) else colors.text, fontSize = (size / 2.6).sp, fontWeight = FontWeight.Bold) }
 }

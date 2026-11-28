@@ -175,7 +175,7 @@ private fun TopicList(level: String, suggested: String, progress: Map<String, To
                 Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(if (pr?.mastered == true) colors.accent else colors.accent800), contentAlignment = Alignment.Center) {
                     Text(
                         text = if (pr?.mastered == true) "✓" else "${i + 1}",
-                        color = if (pr?.mastered == true) Color(0xFF10131C) else colors.text,
+                        color = if (pr?.mastered == true) Color(0xFF0F1115) else colors.text,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = OnIkkiFontFamily

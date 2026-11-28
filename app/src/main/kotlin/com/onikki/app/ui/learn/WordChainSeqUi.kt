@@ -220,7 +220,7 @@ internal fun SeqScreen(s: SeqSession, speaker: Speaker, mic: SpeechInput, viewMo
                         else permission.launch(Manifest.permission.RECORD_AUDIO)
                     },
                     contentAlignment = Alignment.Center
-                ) { Text(text = if (mic.listening) "■" else "🎤", color = Color(0xFF10131C), fontSize = 30.sp, fontWeight = FontWeight.Bold) }
+                ) { Text(text = if (mic.listening) "■" else "🎤", color = Color(0xFF0F1115), fontSize = 30.sp, fontWeight = FontWeight.Bold) }
             } else {
                 if (s.voice) Text(text = "Telefonda ovozni tanish yo'q — yozib javob bering", color = colors.text.muted(0.55f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
                 OutlinedTextField(

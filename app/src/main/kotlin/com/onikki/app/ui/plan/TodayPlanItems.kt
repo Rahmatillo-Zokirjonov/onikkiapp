@@ -55,9 +55,9 @@ import com.onikki.app.ui.theme.muted
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
-private val EXTRA_COLOR = Color(0xFFFF8A3D)
+private val EXTRA_COLOR = Color(0xFFFB923C)
 
-private val HABIT_COLOR = Color(0xFF9C7BEA)
+private val HABIT_COLOR = Color(0xFF4ADE80)
 
 internal fun itemColor(item: PlanItem): Color = item.kind?.let(::kindColor) ?: if (item.habitId != null) HABIT_COLOR else EXTRA_COLOR
 

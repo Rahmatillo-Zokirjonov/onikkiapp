@@ -124,12 +124,13 @@ fun TodayPlanRoute(onBack: (() -> Unit)?, onOpenChain: () -> Unit) {
 
 /** Excel-like colours per kind, readable on both themes. */
 internal fun kindColor(kind: BlockKind): Color = when (kind) {
-    BlockKind.GRAMMAR, BlockKind.VOCAB, BlockKind.CHAIN, BlockKind.LISTEN_READ, BlockKind.WRITING, BlockKind.ENGLISH -> Color(0xFF4CAF50)
-    BlockKind.CLASS -> Color(0xFF5B9BD5)
-    BlockKind.STUDY -> Color(0xFF8BC34A)
-    BlockKind.FOOD -> Color(0xFFE0B000)
-    BlockKind.PERSONAL -> Color(0xFFE88D8D)
-    BlockKind.REST, BlockKind.SLEEP -> Color(0xFF9E9E9E)
+    // The design's palette: green English, blue classes, purple study, gold meals, red personal, grey rest.
+    BlockKind.GRAMMAR, BlockKind.VOCAB, BlockKind.CHAIN, BlockKind.LISTEN_READ, BlockKind.WRITING, BlockKind.ENGLISH -> Color(0xFF4ADE80)
+    BlockKind.CLASS -> Color(0xFF60A5FA)
+    BlockKind.STUDY -> Color(0xFFA78BFA)
+    BlockKind.FOOD -> Color(0xFFE3B341)
+    BlockKind.PERSONAL -> Color(0xFFF87171)
+    BlockKind.REST, BlockKind.SLEEP -> Color(0xFF6E7682)
 }
 
 internal fun hhmm(t: LocalTime) = "%02d:%02d".format(t.hour, t.minute)

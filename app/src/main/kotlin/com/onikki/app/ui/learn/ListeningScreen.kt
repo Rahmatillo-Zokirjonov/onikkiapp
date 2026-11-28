@@ -166,7 +166,7 @@ private fun TextCard(text: ListeningText, best: Int?, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(if (best != null) colors.accent else colors.accent800), contentAlignment = Alignment.Center) {
-            Text(text = if (best != null) "✓" else "🎧", color = if (best != null) Color(0xFF10131C) else colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(text = if (best != null) "✓" else "🎧", color = if (best != null) Color(0xFF0F1115) else colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
         Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
             Text(text = text.title, color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = OnIkkiFontFamily)
@@ -482,7 +482,7 @@ private fun RoundButton(icon: String, big: Boolean, enabled: Boolean, onClick: (
     Box(
         modifier = Modifier.size(if (big) 56.dp else 44.dp).clip(CircleShape).background(if (big) colors.accent else colors.accent800).alpha(if (enabled) 1f else 0.4f).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
-    ) { Text(text = icon, color = if (big) Color(0xFF10131C) else colors.text, fontSize = if (big) 22.sp else 18.sp, fontWeight = FontWeight.Bold) }
+    ) { Text(text = icon, color = if (big) Color(0xFF0F1115) else colors.text, fontSize = if (big) 22.sp else 18.sp, fontWeight = FontWeight.Bold) }
 }
 
 @Composable

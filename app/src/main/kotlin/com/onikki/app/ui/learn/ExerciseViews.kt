@@ -839,7 +839,7 @@ fun AnswerPanel(verdict: Verdict, rightAnswer: String?, onContinue: () -> Unit, 
         Box(
             modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(16.dp)).background(tint).clickable(onClick = onContinue),
             contentAlignment = Alignment.Center
-        ) { Text(text = "Davom etish", color = Color(0xFF10131C), fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = OnIkkiFontFamily) }
+        ) { Text(text = "Davom etish", color = Color(0xFF0F1115), fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = OnIkkiFontFamily) }
     }
 }
 

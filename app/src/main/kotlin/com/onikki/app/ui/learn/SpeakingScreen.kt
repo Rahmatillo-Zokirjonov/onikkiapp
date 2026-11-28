@@ -336,7 +336,7 @@ private fun MicButton(mic: SpeechInput, onTap: () -> Unit) {
         Box(
             modifier = Modifier.size(72.dp).clip(CircleShape).background(if (mic.listening) colors.warmAccent else colors.accent).alpha(if (mic.available) 1f else 0.4f).clickable(enabled = mic.available, onClick = onTap),
             contentAlignment = Alignment.Center
-        ) { Text(text = if (mic.listening) "■" else "🎤", color = Color(0xFF10131C), fontSize = 28.sp, fontWeight = FontWeight.Bold) }
+        ) { Text(text = if (mic.listening) "■" else "🎤", color = Color(0xFF0F1115), fontSize = 28.sp, fontWeight = FontWeight.Bold) }
     }
 }
 

@@ -131,7 +131,7 @@ private fun SortButton(text: String, color: Color, modifier: Modifier, onClick: 
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text = text, color = if (dark) Color(0xFF10131C) else colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = OnIkkiFontFamily, textAlign = TextAlign.Center)
+        Text(text = text, color = if (dark) Color(0xFF0F1115) else colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = OnIkkiFontFamily, textAlign = TextAlign.Center)
     }
 }
 

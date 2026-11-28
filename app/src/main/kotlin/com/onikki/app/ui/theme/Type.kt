@@ -9,19 +9,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
-/** Body/UI face: Onest (bundled, OFL) — calm, readable Latin + Cyrillic. */
+/** The one face of the app: Inter (bundled, OFL) — Latin + Cyrillic, tabular digits. */
 val OnIkkiFontFamily = FontFamily(
-    Font(R.font.onest_regular, FontWeight.Normal),
-    Font(R.font.onest_medium, FontWeight.Medium),
-    Font(R.font.onest_semibold, FontWeight.SemiBold),
-    Font(R.font.onest_bold, FontWeight.Bold)
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold)
 )
 
-/** Display face for greetings and screen titles: Cormorant Garamond (bundled, OFL). Used sparingly. */
-val OnIkkiDisplayFamily = FontFamily(
-    Font(R.font.cormorant_semibold, FontWeight.SemiBold),
-    Font(R.font.cormorant_bold, FontWeight.Bold)
-)
+/** Titles use the same face, bold (no separate display serif any more). */
+val OnIkkiDisplayFamily = OnIkkiFontFamily
 
 /** Material components (text fields, chips, dialogs) use the same body face. */
 val OnIkkiMaterialTypography: Typography = Typography().let { base ->
@@ -42,20 +39,22 @@ val OnIkkiMaterialTypography: Typography = Typography().let { base ->
 object OnIkkiType {
     val screenTitle = TextStyle(
         fontFamily = OnIkkiDisplayFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 30.sp,
-        lineHeight = 33.sp
+        fontWeight = FontWeight.Bold,
+        fontSize = 21.sp,
+        lineHeight = 26.sp,
+        letterSpacing = (-0.3).sp
     )
     val greetingName = TextStyle(
         fontFamily = OnIkkiDisplayFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 29.sp,
-        lineHeight = 31.sp
+        fontWeight = FontWeight.Bold,
+        fontSize = 21.sp,
+        lineHeight = 26.sp,
+        letterSpacing = (-0.3).sp
     )
     val sectionHeader = TextStyle(
         fontFamily = OnIkkiFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp
+        fontSize = 14.sp
     )
     val body = TextStyle(
         fontFamily = OnIkkiFontFamily,
@@ -69,9 +68,9 @@ object OnIkkiType {
     )
     val kicker = TextStyle(
         fontFamily = OnIkkiFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 10.5.sp,
-        letterSpacing = 0.12.em
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 11.sp,
+        letterSpacing = 0.06.em
     )
     val buttonLabel = TextStyle(
         fontFamily = OnIkkiFontFamily,
@@ -80,7 +79,7 @@ object OnIkkiType {
     )
     val amountLarge = TextStyle(
         fontFamily = OnIkkiFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 26.sp,
         letterSpacing = (-0.02).em
     )
