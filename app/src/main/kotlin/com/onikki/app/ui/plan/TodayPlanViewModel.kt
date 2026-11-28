@@ -45,6 +45,8 @@ data class TodayPlanState(
     val habitItems: List<PlanItem> = emptyList(),
     /** Done / half / not done per item (shared with 🌙 Kun yakuni). */
     val marks: Map<String, com.onikki.app.domain.plan.Mark> = emptyMap(),
+    /** Why a block wasn't done ("✗ Qilinmadi"). */
+    val reasons: Map<String, String> = emptyMap(),
     /** ▶ ⏸ ■ — the real time spent per item. */
     val logs: Map<String, com.onikki.app.domain.plan.WorkLog> = emptyMap(),
     /** The day as it really goes (extra tasks, moves, skips applied). */
@@ -133,7 +135,7 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             val changes = store.dayChanges(date)
-            _state.update { it.copy(words = store.dayWords(date), pack = store.pack(date), habitItems = habitItemsOn(date), marks = store.marks(date), logs = store.workLogs(date)) }
+            _state.update { it.copy(words = store.dayWords(date), pack = store.pack(date), habitItems = habitItemsOn(date), marks = store.marks(date), logs = store.workLogs(date), reasons = store.reasons(date)) }
             applyChanges(changes, save = false)
         }
     }
@@ -321,11 +323,23 @@ class TodayPlanViewModel(application: Application) : AndroidViewModel(applicatio
     // ------------------------------------------------------------ how the day really goes
 
     /** Marks an item done / half / not done (the same marks as 🌙 Kun yakuni). */
+    /** "✗ Qilinmadi" with why. */
+    fun markMissed(item: PlanItem, reason: String) {
+        val s = _state.value
+        val reasons = s.reasons + (item.key to reason.trim().ifEmpty { "Sababsiz" })
+        _state.update { it.copy(reasons = reasons) }
+        viewModelScope.launch { store.saveReasons(s.date, reasons) }
+        mark(item, com.onikki.app.domain.plan.Mark.MISSED)
+    }
+
     fun mark(item: PlanItem, mark: com.onikki.app.domain.plan.Mark?) {
         val s = _state.value
         val marks = if (mark == null) s.marks - item.key else s.marks + (item.key to mark)
-        _state.update { it.copy(marks = marks) }
+        // Done after all: the reason goes.
+        val reasons = if (mark != com.onikki.app.domain.plan.Mark.MISSED && item.key in s.reasons) s.reasons - item.key else null
+        _state.update { it.copy(marks = marks, reasons = reasons ?: it.reasons) }
         viewModelScope.launch {
+            reasons?.let { store.saveReasons(s.date, it) }
             store.saveMarks(s.date, marks)
             store.saveDone(s.date, com.onikki.app.domain.plan.DayScore.percent(s.items.filter { it.habitId == null }, marks, com.onikki.app.domain.plan.DayScore.workedShares(s.logs, System.currentTimeMillis())))
         }

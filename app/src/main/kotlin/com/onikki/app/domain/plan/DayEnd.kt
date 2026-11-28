@@ -104,3 +104,29 @@ object DayTest {
         if (n !in 1..4 || p[0].isEmpty() || options.any { it.isEmpty() }) null else GrammarQ(p[0], options, n - 1)
     }
 }
+
+/** Why a block wasn't done — kept with the mark, to see what gets in the way most. Pure. */
+object MissReasons {
+    val COMMON = listOf(
+        "⏰ Vaqt yetmadi",
+        "😴 Charchadim",
+        "🤒 Kasal bo'ldim",
+        "⚡ Kutilmagan ish chiqdi",
+        "🧠 Unutdim",
+        "🛋 Dangasalik qildim",
+        "🔄 Rejani o'zgartirdim",
+        "📵 Telefon / chalg'idim"
+    )
+
+    fun encode(reasons: Map<String, String>): String =
+        reasons.entries.joinToString("\n") { "${it.key}\t${it.value.replace('\t', ' ').replace('\n', ' ')}" }
+
+    fun decode(text: String): Map<String, String> = text.lineSequence().mapNotNull { line ->
+        val i = line.lastIndexOf('\t')
+        if (i <= 0 || i == line.length - 1) null else line.substring(0, i) to line.substring(i + 1)
+    }.toMap()
+
+    /** The most frequent reasons over some days: (reason, times), most first. */
+    fun top(days: List<Map<String, String>>, n: Int = 3): List<Pair<String, Int>> =
+        days.flatMap { it.values }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(n).map { it.key to it.value }
+}

@@ -38,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.onikki.app.ui.components.dragSwap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -149,7 +150,12 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
     var open by rememberSaveable(s.date) { mutableStateOf<String?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var settings by rememberSaveable { mutableStateOf(false) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val swapState = com.onikki.app.ui.components.rememberDragSwapState(listState)
+    // Plan blocks and own tasks can change places; habits keep their own time.
+    swapState.canDrop = { k -> s.items.any { it.key == k && it.habitId == null } }
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize().background(colors.background),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -192,15 +198,26 @@ private fun TodayPlanScreen(s: TodayPlanState, viewModel: TodayPlanViewModel, on
         if (s.items.isEmpty() && s.plan != null) {
             item { Text(text = "Bu kunga reja yo'q", color = colors.text.muted(0.5f), fontSize = 14.sp, fontFamily = OnIkkiFontFamily) }
         }
+        if (s.items.size > 1) item {
+            Text(text = "Bosib turib suring va boshqasining ustiga qo'ying — vaqtlari almashadi", color = colors.text.muted(0.4f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
+        }
         items(s.items, key = { it.key }) { item ->
-            ItemRow(
-                item = item,
-                s = s,
-                open = open == item.key,
-                onToggle = { open = if (open == item.key) null else item.key },
-                viewModel = viewModel,
-                onAction = onAction
-            )
+            Box(
+                modifier = Modifier.dragSwap(swapState, item.key, enabled = item.habitId == null) { a, b ->
+                    val x = s.items.firstOrNull { it.key == a }
+                    val y = s.items.firstOrNull { it.key == b }
+                    if (x != null && y != null) viewModel.swap(x, y)
+                }
+            ) {
+                ItemRow(
+                    item = item,
+                    s = s,
+                    open = open == item.key,
+                    onToggle = { open = if (open == item.key) null else item.key },
+                    viewModel = viewModel,
+                    onAction = onAction
+                )
+            }
         }
         if (s.skippedBlocks.isNotEmpty()) item { SkippedRow(s, viewModel) }
         item {

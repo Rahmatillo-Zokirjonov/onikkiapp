@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,7 +95,23 @@ fun DayEndRoute(date: LocalDate, onBack: () -> Unit) {
             }
         }
         if (s.items.isEmpty()) item { Text(text = "Bu kunga belgilanadigan blok yo'q", color = colors.text.muted(0.5f), fontSize = 14.sp, fontFamily = OnIkkiFontFamily) }
-        items(s.items, key = { it.key }) { item -> MarkRow(item, s.marks[item.key], workTag(s.logs[item.key], System.currentTimeMillis())) { viewModel.mark(item, it) } }
+        items(s.items, key = { it.key }) { item ->
+            var asking by androidx.compose.runtime.saveable.rememberSaveable(item.key) { androidx.compose.runtime.mutableStateOf(false) }
+            if (asking) MissReasonSheet(item.title, s.reasons[item.key], onDismiss = { asking = false }) { r -> viewModel.markMissed(item, r); asking = false }
+            MarkRow(item, s.marks[item.key], workTag(s.logs[item.key], System.currentTimeMillis()), s.reasons[item.key]) { m ->
+                // ✗ asks why (pressing it again on a missed one clears it).
+                if (m == Mark.MISSED && s.marks[item.key] != Mark.MISSED) asking = true else viewModel.mark(item, m)
+            }
+        }
+        if (s.topReasons.isNotEmpty()) item {
+            Column(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.surface).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(text = "✗ SHU HAFTA KO'PROQ NIMA XALAQIT BERDI", color = colors.warmAccent, style = OnIkkiType.kicker)
+                s.topReasons.forEach { (r, n) -> Text(text = "$r — $n marta", color = colors.text, fontSize = 13.sp, fontFamily = OnIkkiFontFamily) }
+            }
+        }
         item { WeekChart(s.history) }
         item {
             Row(
@@ -180,7 +197,7 @@ private fun TestCard(s: DayEndState, viewModel: DayEndViewModel) {
 }
 
 @Composable
-private fun MarkRow(item: PlanItem, mark: Mark?, worked: String?, onMark: (Mark) -> Unit) {
+private fun MarkRow(item: PlanItem, mark: Mark?, worked: String?, reason: String?, onMark: (Mark) -> Unit) {
     val colors = LocalOnIkkiColors.current
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.surface).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -190,6 +207,7 @@ private fun MarkRow(item: PlanItem, mark: Mark?, worked: String?, onMark: (Mark)
         Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
             Text(text = span(item.start, item.end) + (worked?.let { "  · $it" } ?: ""), color = colors.text.muted(0.5f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
             Text(text = "${itemIcon(item)} ${item.title}", color = colors.text, fontSize = 14.sp, fontFamily = OnIkkiFontFamily, maxLines = 2)
+            reason?.takeIf { mark == Mark.MISSED }?.let { Text(text = "✗ $it", color = colors.warmAccent, fontSize = 11.sp, fontFamily = OnIkkiFontFamily, maxLines = 1) }
         }
         Mark.entries.forEach { m ->
             val on = mark == m

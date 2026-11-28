@@ -69,8 +69,41 @@ private fun mondayOf(date: LocalDate): LocalDate = date.with(TemporalAdjusters.p
 
 class DailyPlanViewModel(
     private val taskDao: TaskDao,
-    private val db: AppDatabase
+    private val db: AppDatabase,
+    private val orderPrefs: android.content.SharedPreferences? = null
 ) : ViewModel() {
+
+    /** The user's own order of tasks per day (for tasks at the same time / without a time). */
+    private val _order = MutableStateFlow(emptyMap<LocalDate, List<Long>>())
+    val order: StateFlow<Map<LocalDate, List<Long>>> = _order
+
+    fun orderOf(date: LocalDate): List<Long> = _order.value[date]
+        ?: orderPrefs?.getString(date.toString(), null)?.split(',')?.mapNotNull { it.toLongOrNull() }.orEmpty().also { list ->
+            _order.value = _order.value + (date to list)
+        }
+
+    /**
+     * Dropped [a] on [b]: different times → they swap times (a timed and an untimed one swap too);
+     * the same time / both untimed → they swap places in the day's own order ([shown] = the list as seen).
+     */
+    fun swapTasks(a: Task, b: Task, shown: List<Long>) {
+        if (a.id == b.id) return
+        if (a.time != b.time) {
+            viewModelScope.launch {
+                taskDao.update(a.copy(time = b.time))
+                taskDao.update(b.copy(time = a.time))
+            }
+            return
+        }
+        val ids = shown.toMutableList()
+        val i = ids.indexOf(a.id)
+        val j = ids.indexOf(b.id)
+        if (i < 0 || j < 0) return
+        ids[i] = b.id
+        ids[j] = a.id
+        _order.value = _order.value + (a.date to ids)
+        orderPrefs?.edit()?.putString(a.date.toString(), ids.joinToString(","))?.apply()
+    }
 
     private val today: LocalDate = LocalDate.now()
     private val selectedDate = MutableStateFlow(today)
@@ -188,8 +221,8 @@ class DailyPlanViewModel(
     }
 
     companion object {
-        fun factory(db: AppDatabase) = viewModelFactory {
-            initializer { DailyPlanViewModel(db.taskDao(), db) }
+        fun factory(db: AppDatabase, orderPrefs: android.content.SharedPreferences? = null) = viewModelFactory {
+            initializer { DailyPlanViewModel(db.taskDao(), db, orderPrefs) }
         }
     }
 }

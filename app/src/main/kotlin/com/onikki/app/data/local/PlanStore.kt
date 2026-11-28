@@ -124,6 +124,16 @@ class PlanStore(context: Context) {
         File(dir, "plan_marks_$date.tsv").writeText(com.onikki.app.domain.plan.DayScore.encodeMarks(marks))
     }
 
+    /** "✗ Qilinmadi" — why, per item. */
+    suspend fun reasons(date: LocalDate): Map<String, String> = withContext(Dispatchers.IO) {
+        val f = File(dir, "plan_reasons_$date.tsv")
+        if (f.exists()) com.onikki.app.domain.plan.MissReasons.decode(f.readText()) else emptyMap()
+    }
+
+    suspend fun saveReasons(date: LocalDate, reasons: Map<String, String>) = withContext(Dispatchers.IO) {
+        File(dir, "plan_reasons_$date.tsv").writeText(com.onikki.app.domain.plan.MissReasons.encode(reasons))
+    }
+
     /** ▶ ⏸ ■ — the real time spent on the day's items. */
     suspend fun workLogs(date: LocalDate): Map<String, com.onikki.app.domain.plan.WorkLog> = withContext(Dispatchers.IO) {
         val f = File(dir, "plan_work_$date.tsv")

@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.onikki.app.ui.components.dragSwap
 import androidx.compose.ui.draw.clip
 import com.onikki.app.ui.components.AddFab
 import androidx.compose.ui.platform.LocalContext
@@ -68,8 +69,10 @@ fun DailyPlanRoute() {
     val app = LocalContext.current.applicationContext as OnIkkiApplication
     val locationStore = remember { LocationStore(app) }
     val city by locationStore.city.collectAsState(initial = UZBEKISTAN_CITIES.first())
-    val viewModel: DailyPlanViewModel = viewModel(factory = DailyPlanViewModel.factory(app.database))
+    val viewModel: DailyPlanViewModel = viewModel(factory = DailyPlanViewModel.factory(app.database, app.getSharedPreferences("task_order", android.content.Context.MODE_PRIVATE)))
     val state by viewModel.uiState.collectAsState()
+    val orders by viewModel.order.collectAsState()
+    val order = remember(orders, state.selectedDate) { viewModel.orderOf(state.selectedDate) }
     DailyPlanScreen(
         state = state,
         city = city,
@@ -82,7 +85,9 @@ fun DailyPlanRoute() {
         onMoveOverdue = viewModel::moveOverdueToToday,
         onCompleteMoney = viewModel::completeMoney,
         onAddForGoal = viewModel::openNewTaskForGoal,
-        onQuickAdd = { title -> viewModel.saveTask(null, title, state.selectedDate, null, com.onikki.app.data.db.entity.TaskCategory.SHAXSIY) }
+        onQuickAdd = { title -> viewModel.saveTask(null, title, state.selectedDate, null, com.onikki.app.data.db.entity.TaskCategory.SHAXSIY) },
+        order = order,
+        onSwap = viewModel::swapTasks
     )
 
     state.sheet?.let { target ->
@@ -111,7 +116,9 @@ fun DailyPlanScreen(
     onMoveOverdue: () -> Unit,
     onCompleteMoney: (PlannedExpense) -> Unit = {},
     onAddForGoal: (Long) -> Unit = {},
-    onQuickAdd: (String) -> Unit = {}
+    onQuickAdd: (String) -> Unit = {},
+    order: List<Long> = emptyList(),
+    onSwap: (Task, Task, List<Long>) -> Unit = { _, _, _ -> }
 ) {
     val isToday = state.selectedDate == state.today
     val colors = LocalOnIkkiColors.current
@@ -119,12 +126,20 @@ fun DailyPlanScreen(
         PrayerTimeCalculator.calculate(state.selectedDate, city.latitude, city.longitude, city.utcOffsetHours)
     }
     // To do first (by time, untimed last), done at the bottom.
-    val pending = remember(state.tasks) { state.tasks.filter { !it.isCompleted }.sortedWith(compareBy(nullsLast()) { it.time }) }
+    // By time; the same time / untimed ones in the order the user dragged them into.
+    val rank = order.withIndex().associate { (i, id) -> id to i }
+    val pending = remember(state.tasks, order) {
+        state.tasks.filter { !it.isCompleted }.sortedWith(compareBy<Task, LocalTime?>(nullsLast()) { it.time }.thenBy { rank[it.id] ?: Int.MAX_VALUE }.thenBy { it.id })
+    }
     val done = remember(state.tasks) { state.tasks.filter { it.isCompleted }.sortedWith(compareBy(nullsLast()) { it.time }) }
     var showDone by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
 
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val swapState = com.onikki.app.ui.components.rememberDragSwapState(listState)
+    swapState.canDrop = { k -> pending.any { "t-${it.id}" == k } }
     Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
         androidx.compose.foundation.lazy.LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -164,9 +179,22 @@ fun DailyPlanScreen(
                     modifier = Modifier.padding(vertical = 12.dp)
                 )
             }
-            if (pending.isNotEmpty()) item(key = "h-pending") { SectionHeader("Qilinadi", pending.size) }
+            if (pending.isNotEmpty()) item(key = "h-pending") {
+                Column {
+                    SectionHeader("Qilinadi", pending.size)
+                    if (pending.size > 1) Text(text = "Bosib turib suring — joylari almashadi", color = colors.text.muted(0.4f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
+                }
+            }
             pending.forEach { task ->
-                item(key = "t-${task.id}") { TaskLine(task, state, onToggleTask, onOpenTask) }
+                item(key = "t-${task.id}") {
+                    Box(
+                        modifier = Modifier.dragSwap(swapState, "t-${task.id}", enabled = pending.size > 1) { a, b ->
+                            val x = pending.firstOrNull { "t-${it.id}" == a }
+                            val y = pending.firstOrNull { "t-${it.id}" == b }
+                            if (x != null && y != null) onSwap(x, y, pending.map { it.id })
+                        }
+                    ) { TaskLine(task, state, onToggleTask, onOpenTask) }
+                }
             }
             if (done.isNotEmpty()) item(key = "h-done") {
                 Row(modifier = Modifier.fillMaxWidth().clickable { showDone = !showDone }, verticalAlignment = Alignment.CenterVertically) {

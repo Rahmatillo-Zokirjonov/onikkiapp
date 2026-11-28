@@ -129,7 +129,7 @@ internal fun ItemRow(item: PlanItem, s: TodayPlanState, open: Boolean, onToggle:
                         item.source == ItemSource.EXTRA -> "  · kutilmagan ish"
                         item.habitId != null -> if (item.done) "  · odat ✓" else "  · odat"
                         else -> ""
-                    } + (if (item.conflict) "  · ⚠ to'qnashuv" else "") + (workTag(log, tickNow)?.let { "  · $it" } ?: ""),
+                    } + (if (item.conflict) "  · ⚠ to'qnashuv" else "") + (workTag(log, tickNow)?.let { "  · $it" } ?: "") + (s.reasons[item.key]?.let { "  · ✗ $it" } ?: ""),
                     color = if (item.conflict) colors.warmAccent else if (now) tint else colors.text.muted(if (past) 0.35f else 0.55f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -156,6 +156,8 @@ private fun ItemDetails(item: PlanItem, s: TodayPlanState, level: NotifyLevel, v
     var noSlot by rememberSaveable(item.key) { mutableStateOf(false) }
     var editing by rememberSaveable(item.key) { mutableStateOf(false) }
     var extending by rememberSaveable(item.key) { mutableStateOf(false) }
+    var missing by rememberSaveable(item.key) { mutableStateOf(false) }
+    if (missing) MissReasonSheet(item.title, s.reasons[item.key], onDismiss = { missing = false }) { r -> viewModel.markMissed(item, r); missing = false }
     if (extending) ExtendSheet(item, onDismiss = { extending = false }) { m, shift -> viewModel.extend(item, m, shift); extending = false }
     if (editing) BlockEditSheet(
         item = item,
@@ -181,7 +183,12 @@ private fun ItemDetails(item: PlanItem, s: TodayPlanState, level: NotifyLevel, v
                     else -> SmallAction("✓ Bajarildi") { viewModel.mark(item, com.onikki.app.domain.plan.Mark.DONE) }
                 }
                 if (mark == null) SmallAction("½ Qisman") { viewModel.mark(item, com.onikki.app.domain.plan.Mark.PARTIAL) }
+                if (mark == com.onikki.app.domain.plan.Mark.MISSED) SmallAction("✗ Sababni o'zgartirish") { missing = true }
+                else SmallAction("✗ Qilinmadi") { missing = true }
                 SmallAction("⏱ Uzaytirish") { extending = true }
+            }
+            s.reasons[item.key]?.takeIf { mark == com.onikki.app.domain.plan.Mark.MISSED }?.let { r ->
+                Text(text = "✗ Qilinmadi — $r", color = colors.warmAccent, fontSize = 13.sp, fontFamily = OnIkkiFontFamily)
             }
         }
         item.block?.let { blk -> BlockContent(blk, item, s, viewModel, onAction) }
@@ -340,5 +347,46 @@ internal fun ExtraSheet(s: TodayPlanState, onDismiss: () -> Unit, onSave: (Strin
             fontFamily = OnIkkiFontFamily
         )
         OnIkkiButton(text = "Qo'shish", onClick = { error = onSave(title, start, end, level, weekly) }, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
+    }
+}
+
+/** "Nega qilinmadi?" — a ready reason or one's own words. */
+@Composable
+internal fun MissReasonSheet(title: String, current: String?, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    val colors = LocalOnIkkiColors.current
+    var picked by rememberSaveable { mutableStateOf(current?.takeIf { it in com.onikki.app.domain.plan.MissReasons.COMMON }) }
+    var own by rememberSaveable { mutableStateOf(current?.takeIf { it !in com.onikki.app.domain.plan.MissReasons.COMMON }.orEmpty()) }
+    OnIkkiSheet(title = "✗ Nega qilinmadi?", onDismiss = onDismiss) {
+        Text(text = title, color = colors.text.muted(0.6f), fontSize = 13.sp, fontFamily = OnIkkiFontFamily)
+        com.onikki.app.domain.plan.MissReasons.COMMON.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { r ->
+                    val on = picked == r && own.isBlank()
+                    Text(
+                        text = r,
+                        color = if (on) colors.onAccent else colors.text,
+                        fontSize = 13.sp,
+                        fontFamily = OnIkkiFontFamily,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                            .background(if (on) colors.warmAccent else colors.background)
+                            .border(BorderStroke(1.dp, if (on) colors.warmAccent else colors.cardBorder), RoundedCornerShape(12.dp))
+                            .clickable { picked = r; own = "" }.padding(horizontal = 10.dp, vertical = 10.dp)
+                    )
+                }
+                if (row.size == 1) Box(modifier = Modifier.weight(1f))
+            }
+        }
+        androidx.compose.material3.OutlinedTextField(
+            value = own,
+            onValueChange = { own = it.take(120) },
+            label = { Text("Yoki o'zingiz yozing") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        OnIkkiButton(
+            text = "Saqlash",
+            onClick = { (own.ifBlank { picked.orEmpty() }).takeIf { it.isNotBlank() }?.let(onSave) },
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+        )
     }
 }

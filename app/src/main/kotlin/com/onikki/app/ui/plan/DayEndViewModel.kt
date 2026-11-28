@@ -49,6 +49,9 @@ data class DayEndState(
     val marks: Map<String, Mark> = emptyMap(),
     /** Real times (▶ ⏸ ■) of the day's items. */
     val logs: Map<String, com.onikki.app.domain.plan.WorkLog> = emptyMap(),
+    val reasons: Map<String, String> = emptyMap(),
+    /** The week's most common reasons for "✗ Qilinmadi". */
+    val topReasons: List<Pair<String, Int>> = emptyList(),
     val percent: Int? = null,
     val englishPercent: Int? = null,
     val test: TestRun? = null,
@@ -81,7 +84,7 @@ class DayEndViewModel(application: Application) : AndroidViewModel(application) 
             if (start != null && WordChain.dayNumber(start, date) in learnPrefs.chainDone()) {
                 items.filter { it.kind == BlockKind.CHAIN && it.key !in marks }.forEach { marks = marks + (it.key to Mark.DONE) }
             }
-            _state.update { it.copy(date = date, items = items, marks = marks, logs = store.workLogs(date), test = null, score = store.result(date).test?.let { t -> t to emptyMap() }) }
+            _state.update { it.copy(date = date, items = items, marks = marks, logs = store.workLogs(date), reasons = store.reasons(date), topReasons = com.onikki.app.domain.plan.MissReasons.top((0..6).map { i -> store.reasons(date.minusDays(i.toLong())) }), test = null, score = store.result(date).test?.let { t -> t to emptyMap() }) }
             recount()
         }
     }
@@ -89,7 +92,18 @@ class DayEndViewModel(application: Application) : AndroidViewModel(application) 
     fun mark(item: PlanItem, mark: Mark) {
         val s = _state.value
         val marks = if (s.marks[item.key] == mark) s.marks - item.key else s.marks + (item.key to mark)
-        _state.update { it.copy(marks = marks) }
+        val reasons = if (marks[item.key] != Mark.MISSED) s.reasons - item.key else s.reasons
+        _state.update { it.copy(marks = marks, reasons = reasons) }
+        if (reasons != s.reasons) viewModelScope.launch { store.saveReasons(s.date, reasons) }
+        recount()
+    }
+
+    /** ✗ with why. */
+    fun markMissed(item: PlanItem, reason: String) {
+        val s = _state.value
+        val reasons = s.reasons + (item.key to reason)
+        _state.update { it.copy(marks = s.marks + (item.key to Mark.MISSED), reasons = reasons) }
+        viewModelScope.launch { store.saveReasons(s.date, reasons) }
         recount()
     }
 

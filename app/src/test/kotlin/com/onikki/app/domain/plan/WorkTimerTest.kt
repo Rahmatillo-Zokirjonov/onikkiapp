@@ -53,3 +53,14 @@ class WorkTimerTest {
         assertTrue(back.getValue("b").finished)
     }
 }
+
+class MissReasonsTest {
+    @Test fun roundTripAndTop() {
+        val m = mapOf("09:00|Dars" to "⏰ Vaqt yetmadi", "14:00|Grammatika" to "Do'stim\tkeldi")
+        val back = MissReasons.decode(MissReasons.encode(m))
+        assertEquals("⏰ Vaqt yetmadi", back["09:00|Dars"])
+        assertEquals("Do'stim keldi", back["14:00|Grammatika"])
+        val top = MissReasons.top(listOf(m, mapOf("a" to "⏰ Vaqt yetmadi"), mapOf("b" to "😴 Charchadim")))
+        assertEquals("⏰ Vaqt yetmadi" to 2, top.first())
+    }
+}
