@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -213,7 +215,6 @@ private fun LearnHome(
                 fontFamily = OnIkkiFontFamily
             )
         }
-        item { GroupTitle("📅 Dastur bo'yicha") }
         item {
             // 🇬🇧 Bugungi dars: the Excel programme's day — the first thing to do here.
             val context = androidx.compose.ui.platform.LocalContext.current
@@ -230,55 +231,63 @@ private fun LearnHome(
             )
         }
         item {
-            BigAction(
-                kicker = "📅 DASTUR · 12 HAFTA",
-                title = "Hafta-hafta: har kunning mavzulari va bajarilgani",
-                subtitle = "Istalgan kunni ochib, o'sha kunning darsini o'tish mumkin",
-                enabled = true,
-                primary = false,
-                onClick = onProgram
-            )
-        }
-        item { GroupTitle("🔤 So'zlar") }
-        item {
             val context = androidx.compose.ui.platform.LocalContext.current
             val prefs = remember { com.onikki.app.data.local.LearnPrefs(context) }
             val start = prefs.chainStart() ?: java.time.LocalDate.now()
             val today = java.time.LocalDate.now()
             val n = com.onikki.app.domain.vocab.WordChain.dayNumber(start, today)
             val chainRule = com.onikki.app.ui.learn.ChainWords.rule(prefs, start, today)
-            val chainGoal = prefs.chainGoal()
-            val doneToday = n in prefs.chainDone()
-            BigAction(
-                kicker = "🔗 STUDY SKILLS · SO'Z ZANJIRI",
-                title = if (n > 0) "$n-kun: bugun +${chainRule.newCount(n)} ta so'z" + if (doneToday) " ✓" else "" else "So'z zanjirini boshlash",
-                subtitle = if (n > 0) "Zanjir: ${chainRule.reached(n)} / $chainGoal ta so'z · tartib bilan ayting" else "Kuniga ${chainRule.perDay ?: 5} ta yangi so'z, jami $chainGoal ta",
-                enabled = true,
-                primary = false,
+            ChainCard(
+                day = n,
+                newToday = if (n > 0) chainRule.newCount(n) else chainRule.perDay ?: 5,
+                reached = if (n > 0) chainRule.reached(n) else 0,
+                goal = prefs.chainGoal(),
+                done = n in prefs.chainDone(),
                 onClick = onChain
             )
         }
-        item {
-            BigAction(
-                kicker = "🃏 FLASHCARD",
-                title = "Lug'atni kartalar bilan yodlash",
-                subtitle = "Takrorlash vaqti kelganlar, qiyinlari yoki barcha so'zlar · Leitner qutilari",
-                enabled = true,
-                primary = false,
-                onClick = onFlash
-            )
-        }
+
+        item { GroupTitle("🔤 So'zlar") }
         item {
             val next = state.next
             val unitName = next?.let { n -> state.units.firstOrNull { it.deck.id == n.deckId }?.deck?.name }.orEmpty()
             BigAction(
-                kicker = if (next != null) unitName.uppercase() else "DARS YO'LI",
+                kicker = if (next != null) "▶ DARS YO'LI · " + unitName.uppercase() else "DARS YO'LI",
                 title = next?.let { "Davom etish: ${it.title}" } ?: "Hamma lesson tugadi 🎉",
                 subtitle = next?.let { l -> l.words.take(4).joinToString(", ") { it.english } + if (l.words.size > 4) "…" else "" }
                     ?: "So'z qo'shsangiz, yangi lessonlar paydo bo'ladi",
                 enabled = next != null,
-                primary = true
+                primary = false
             ) { next?.let { onStart(it, unitName) } }
+        }
+        item {
+            TileRow(
+                { m -> Tile("🔁", "Takrorlash", if (state.due.isEmpty()) "bugun yo'q" else state.due.take(3).joinToString(", ") { it.english }, state.due.size.takeIf { it > 0 }?.toString(), state.due.isNotEmpty(), m, onReview) },
+                { m -> Tile("🃏", "Flashcard", "Leitner qutilari", null, true, m, onFlash) }
+            )
+        }
+        item {
+            TileRow(
+                { m ->
+                    Tile("🆕", "Yangi so'zlar", if (state.newWords.isEmpty()) "hammasi boshlangan" else state.newWords.take(3).joinToString(", ") { it.english }, state.newWords.size.takeIf { it > 0 }?.toString(), state.newWords.isNotEmpty(), m) {
+                        if (state.newToday >= settings.newPerDay) newOverLimit = true else viewModel.startNewWords()
+                    }
+                },
+                { m -> Tile("❗", "Bilmaganlarim", if (state.unknown.isEmpty()) "xato yo'q 👏" else state.unknown.take(3).joinToString(", ") { it.english }, state.unknown.size.takeIf { it > 0 }?.toString(), state.unknown.isNotEmpty(), m, viewModel::startRelearn) }
+            )
+        }
+        if (state.unknown.isNotEmpty() || state.unsorted.isNotEmpty()) item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state.unknown.isNotEmpty()) SmallLink("📋 Bilmaganlar ro'yxati", Modifier.weight(1f)) { unknownOpen = true }
+                if (state.unsorted.isNotEmpty()) SmallLink("🗂 Bilaman / Bilmayman (${state.unsorted.size})", Modifier.weight(1f), onClick = viewModel::startSort)
+            }
+        }
+        item {
+            val canSentences = state.due.isNotEmpty() || state.units.any { u -> u.lessons.any { l -> l.words.any { it.status != com.onikki.app.data.db.entity.WordStatus.NEW } } }
+            TileRow(
+                { m -> Tile("✍️", "Gap tuzish", if (canSentences) "tarjima va o'z gapingiz" else "avval so'z o'rganing", null, canSentences, m, viewModel::startSentences) },
+                { m -> Tile("📘", "Noto'g'ri fe'llar", if (state.verbs.isEmpty()) "fe'l yo'q" else "V1 · V2 · V3", state.verbs.size.takeIf { it > 0 }?.toString(), state.verbs.isNotEmpty(), m, onVerbs) }
+            )
         }
         item {
             PracticeModes(
@@ -292,106 +301,25 @@ private fun LearnHome(
                 onFamilies = onFamilies
             )
         }
-        if (state.newWords.isNotEmpty()) {
-            item {
-                BigAction(
-                    kicker = "🆕 YANGI SO'ZLAR",
-                    title = "Hali mashq qilinmagan · ${state.newWords.size} ta",
-                    subtitle = state.newWords.take(6).joinToString(", ") { it.english } + if (state.newWords.size > 6) "…" else "",
-                    enabled = true,
-                    primary = false
-                ) { if (state.newToday >= settings.newPerDay) newOverLimit = true else viewModel.startNewWords() }
-            }
-        }
+
+        item { GroupTitle("🧠 Ko'nikmalar") }
         item {
-            BigAction(
-                kicker = "TAKRORLASH",
-                title = if (state.due.isEmpty()) "Bugun takrorlash yo'q" else "Takrorlash · ${state.due.size} ta so'z",
-                subtitle = if (state.due.isEmpty()) "Muddati kelgan so'zlar shu yerda chiqadi" else state.due.take(5).joinToString(", ") { it.english },
-                enabled = state.due.isNotEmpty(),
-                primary = false,
-                onClick = onReview
-            )
-        }
-        item { GroupTitle("🧠 Ko'nikmalar: grammatika, tinglash, gapirish, yozish") }
-        item {
-            BigAction(
-                kicker = "📗 GRAMMATIKA",
-                title = "48 ta mavzu · o'zbekcha tushuntirish",
-                subtitle = "A1 · A2 · B1 · B2 — qoida, misollar va mashqlar",
-                enabled = true,
-                primary = false,
-                onClick = onGrammar
+            TileRow(
+                { m -> Tile("📗", "Grammatika", "48 mavzu · A1–B2", null, true, m, onGrammar) },
+                { m -> Tile("🗣", "Speaking", "talaffuz bahosi", null, true, m, onSpeaking) }
             )
         }
         item {
-            BigAction(
-                kicker = "🗣 SPEAKING",
-                title = "Ovoz chiqarib o'qing · talaffuz bahosi",
-                subtitle = "Telefon tushungan so'zlar yashil, tushunmaganlari qizil",
-                enabled = true,
-                primary = false,
-                onClick = onSpeaking
+            TileRow(
+                { m -> Tile("🎧", "Listening", "bo'sh joyni to'ldirish", null, true, m, onListening) },
+                { m -> Tile("🎙", "Podkastlar", "1–3 daq · savollar", null, true, m, onPodcasts) }
             )
         }
         item {
-            BigAction(
-                kicker = "🎙 PODKASTLAR",
-                title = "1–3 daqiqa tinglang · qancha tushundingiz?",
-                subtitle = "Savollar, foizdagi natija va to'liq matn",
-                enabled = true,
-                primary = false,
-                onClick = onPodcasts
+            TileRow(
+                { m -> Tile("📅", "Dastur", "12 hafta, kunma-kun", null, true, m, onProgram) },
+                { m -> Tile("📊", "Statistika", "${state.totalXp} XP jami", null, true, m, onStats) }
             )
-        }
-        item {
-            BigAction(
-                kicker = "🎧 LISTENING",
-                title = "Tinglab, bo'sh joylarni to'ldiring",
-                subtitle = "A1 · A2 · B1 · B2 darajadagi matnlar",
-                enabled = true,
-                primary = false,
-                onClick = onListening
-            )
-        }
-        item {
-            BigAction(
-                kicker = "BILMAGANLARIM",
-                title = if (state.unknown.isEmpty()) "Bilmagan so'z yo'q 👏" else "Bilmaganlarim · ${state.unknown.size} ta so'z",
-                subtitle = if (state.unknown.isEmpty()) "Xato qilgan so'zlaringiz shu yerga tushadi va qayta o'rgatiladi"
-                else state.unknown.take(5).joinToString(", ") { it.english },
-                enabled = state.unknown.isNotEmpty(),
-                primary = false,
-                onClick = viewModel::startRelearn
-            )
-            if (state.unknown.isNotEmpty() || state.unsorted.isNotEmpty()) {
-                Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (state.unknown.isNotEmpty()) SmallLink("📋 Ro'yxat", Modifier.weight(1f)) { unknownOpen = true }
-                    if (state.unsorted.isNotEmpty()) SmallLink("🗂 Bilaman / Bilmayman (${state.unsorted.size})", Modifier.weight(2f), onClick = viewModel::startSort)
-                }
-            }
-        }
-        item {
-            BigAction(
-                kicker = "✍️ GAP TUZISH",
-                title = "O'zbekchadan tarjima va o'z gapingiz",
-                subtitle = if (state.wordCount > state.unsorted.size) "5 ta so'z · bloklardan yig'ish, yozish, AI tekshiruvi (ixtiyoriy)" else "Avval bir nechta so'z o'rganing",
-                enabled = state.due.isNotEmpty() || state.units.any { u -> u.lessons.any { l -> l.words.any { it.status != com.onikki.app.data.db.entity.WordStatus.NEW } } },
-                primary = false,
-                onClick = viewModel::startSentences
-            )
-        }
-        if (state.verbs.isNotEmpty()) {
-            item {
-                BigAction(
-                    kicker = "📘 NOTO'G'RI FE'LLAR",
-                    title = "V1 · V2 · V3 jadvali va mashq",
-                    subtitle = "${state.verbs.size} ta fe'l: " + state.verbs.take(4).joinToString(", ") { "${it.english}–${it.pastForm}–${it.participle}" },
-                    enabled = true,
-                    primary = false,
-                    onClick = onVerbs
-                )
-            }
         }
         if (state.units.isNotEmpty()) item { GroupTitle("📚 Dars yo'li: to'plamlar bo'yicha") }
         state.units.forEach { unit ->
@@ -866,5 +794,67 @@ private fun BigButton(text: String, primary: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Text(text = text, color = if (primary) Color(0xFF10131C) else colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = OnIkkiFontFamily)
+    }
+}
+
+/** Two tiles side by side, the same height. */
+@Composable
+private fun TileRow(left: @Composable (Modifier) -> Unit, right: @Composable (Modifier) -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        left(Modifier.weight(1f).fillMaxHeight())
+        right(Modifier.weight(1f).fillMaxHeight())
+    }
+}
+
+/** A compact square-ish entry: icon, name, one line of state and an optional count. */
+@Composable
+private fun Tile(icon: String, title: String, sub: String, badge: String?, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val colors = LocalOnIkkiColors.current
+    Column(
+        modifier = modifier.clip(RoundedCornerShape(18.dp)).background(colors.surface)
+            .border(androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder), RoundedCornerShape(18.dp))
+            .clickable(enabled = enabled, onClick = onClick).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = icon, fontSize = 22.sp, modifier = Modifier.weight(1f))
+            badge?.let {
+                Text(
+                    text = it, color = colors.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = OnIkkiFontFamily,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(colors.accent).padding(horizontal = 7.dp, vertical = 1.dp)
+                )
+            }
+        }
+        Text(text = title, color = if (enabled) colors.text else colors.text.muted(0.5f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = OnIkkiFontFamily, maxLines = 1)
+        Text(text = sub, color = colors.text.muted(0.5f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+}
+
+/** 🔗 the chain at a glance: today's new words, the chain's length against the goal. */
+@Composable
+private fun ChainCard(day: Int, newToday: Int, reached: Int, goal: Int, done: Boolean, onClick: () -> Unit) {
+    val colors = LocalOnIkkiColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.surface)
+            .border(androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder), RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        com.onikki.app.ui.components.CircularProgressRing(
+            progress = if (goal <= 0) 0f else (reached.toFloat() / goal).coerceIn(0f, 1f),
+            trackColor = colors.neutral800,
+            progressColor = colors.accent,
+            size = 56.dp,
+            strokeWidth = 6.dp
+        ) { Text(text = "🔗", fontSize = 18.sp) }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(text = "SO'Z ZANJIRI" + if (day > 0) " · $day-KUN" else "", color = colors.accent, style = OnIkkiType.kicker)
+            Text(
+                text = if (day > 0) "Bugun +$newToday ta so'z" + if (done) " ✓" else "" else "Zanjirni boshlash",
+                color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = OnIkkiFontFamily
+            )
+            Text(text = "$reached / $goal ta so'z · tartib bilan ayting", color = colors.text.muted(0.55f), fontSize = 12.sp, fontFamily = OnIkkiFontFamily)
+        }
+        Text(text = "›", color = colors.text.muted(0.5f), fontSize = 22.sp)
     }
 }

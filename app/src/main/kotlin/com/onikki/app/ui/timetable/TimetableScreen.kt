@@ -100,7 +100,7 @@ fun TimetableRoute() {
 
     Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ViewToggle(state.view, viewModel::setView)
                 if (state.view != TimetableView.HOMEWORK) SheetSyncRow()
                 if (state.view != TimetableView.HOMEWORK) {
@@ -193,7 +193,7 @@ private fun NavRow(state: TimetableUiState, today: LocalDate, onShift: (Long) ->
                 today.minusDays(1) -> "Kecha"
                 else -> "${state.date.dayOfMonth}-${monthNameUz(state.date.monthValue)}"
             }
-            label to weekdayNameUz(state.date.dayOfWeek)
+            label to weekdayNameUz(state.date.dayOfWeek).replaceFirstChar { it.uppercase() }
         }
     }
     val isCurrent = if (state.view == TimetableView.WEEK) weekStart == Timetable.weekStart(today) else state.date == today
@@ -267,7 +267,7 @@ private fun WeekAgenda(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { onDay(d) }) {
                     Text(
-                        text = weekdayNameUz(d.dayOfWeek),
+                        text = weekdayNameUz(d.dayOfWeek).replaceFirstChar { it.uppercase() },
                         color = if (isToday) colors.accent else colors.text,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,

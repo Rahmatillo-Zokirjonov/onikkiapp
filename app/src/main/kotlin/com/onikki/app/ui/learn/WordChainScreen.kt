@@ -136,20 +136,20 @@ private fun WordRow(i: Int, w: ImportedWord, speaker: Speaker, onEdit: (() -> Un
 private fun ChainHome(s: ChainState, speaker: Speaker, viewModel: WordChainViewModel, flashVm: FlashcardViewModel, storyVm: ChainStoryViewModel, onBack: () -> Unit, onLearn: (ChainDay) -> Unit) {
     val colors = LocalOnIkkiColors.current
     var openDay by rememberSaveable { mutableStateOf<Int?>(null) }
+    var tab by rememberSaveable { mutableStateOf(0) }
+    var settings by rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(colors.background),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item { SubScreenHeader(title = "So'z zanjiri", onBack = onBack) }
         item {
-            Text(
-                text = "Study Skills topshirig'i: ${s.goal} ta so'zni ketma-ket yodlash. Kuniga ${s.perDay} ta yangi so'z" + (s.goalDate?.let { " — ${uzDate(it)}da hammasi tugaydi" } ?: "") + ", keyin ${uzDate(WordChain.END)}gacha har kuni zanjirni tasodifiy joydan boshlab aytasiz (oldinga va orqaga).",
-                color = colors.text.muted(0.6f),
-                fontSize = 13.sp,
-                fontFamily = OnIkkiFontFamily
-            )
+            SubScreenHeader(title = "So'z zanjiri", onBack = onBack) {
+                Text(text = "⚙", color = colors.text.muted(0.7f), fontSize = 20.sp, modifier = Modifier.clip(CircleShape).clickable { settings = true }.padding(8.dp))
+            }
         }
+        item { ChainTabs(tab, onChange = { tab = it }) }
+        if (tab == 0) {
         // Today.
         item {
             val day = s.todayDay
@@ -199,47 +199,14 @@ private fun ChainHome(s: ChainState, speaker: Speaker, viewModel: WordChainViewM
                 }
             }
         }
+        }
+        if (tab == 1) {
         item { ChainFlashCard(s, flashVm) }
         item { SeqCard(s, viewModel) }
         item { ChainStoryCard(s, storyVm, speaker) }
         item { ChainNotifyRow(storyVm) }
-        // Start date (if the task began on another day).
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.surface).padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(text = "Boshlangan sana: ${uzDate(s.start)}", color = colors.text, fontSize = 14.sp, fontFamily = OnIkkiFontFamily, modifier = Modifier.weight(1f))
-                Text(text = "−", color = colors.accent, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftStart(-1) }.padding(horizontal = 12.dp, vertical = 2.dp))
-                Text(text = "+", color = colors.accent, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftStart(1) }.padding(horizontal = 12.dp, vertical = 2.dp))
-            }
         }
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.surface).padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "Maqsad: ${s.goal} ta so'z", color = colors.text, fontSize = 14.sp, fontFamily = OnIkkiFontFamily)
-                    Text(text = s.goalDate?.let { "${uzDate(it)}da to'ladi, keyin takrorlash" } ?: "${uzDate(WordChain.END)}gacha to'lmaydi — kuniga ko'proq qo'ying", color = colors.text.muted(0.5f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
-                }
-                Text(text = "−10", color = colors.accent, fontSize = 16.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftGoal(-10) }.padding(horizontal = 10.dp, vertical = 4.dp))
-                Text(text = "+10", color = colors.accent, fontSize = 16.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftGoal(10) }.padding(horizontal = 10.dp, vertical = 4.dp))
-            }
-        }
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.surface).padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "Kuniga ${s.perDay} ta yangi so'z", color = colors.text, fontSize = 14.sp, fontFamily = OnIkkiFontFamily)
-                    Text(text = "Bugundan boshlab; o'rganilganlar joyida qoladi", color = colors.text.muted(0.5f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
-                }
-                Text(text = "−", color = colors.accent, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftPerDay(-1) }.padding(horizontal = 12.dp, vertical = 2.dp))
-                Text(text = "+", color = colors.accent, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftPerDay(1) }.padding(horizontal = 12.dp, vertical = 2.dp))
-            }
-        }
+        if (tab == 0) {
         s.shortDay?.let { d ->
             item {
                 Text(
@@ -250,6 +217,8 @@ private fun ChainHome(s: ChainState, speaker: Speaker, viewModel: WordChainViewM
                 )
             }
         }
+        }
+        if (tab == 2) {
         // The table.
         item { Text(text = "JADVAL · qatorni bossangiz so'zlari ochiladi", color = colors.text.muted(0.55f), style = OnIkkiType.kicker, modifier = Modifier.padding(top = 6.dp)) }
         item {
@@ -281,6 +250,77 @@ private fun ChainHome(s: ChainState, speaker: Speaker, viewModel: WordChainViewM
                     }
                 }
             }
+        }
+        }
+    }
+    if (settings) com.onikki.app.ui.components.OnIkkiSheet(title = "⚙ Zanjir sozlamalari", onDismiss = { settings = false }) {
+        run {
+            Text(
+                text = "Study Skills topshirig'i: ${s.goal} ta so'zni ketma-ket yodlash. Kuniga ${s.perDay} ta yangi so'z" + (s.goalDate?.let { " — ${uzDate(it)}da hammasi tugaydi" } ?: "") + ", keyin ${uzDate(WordChain.END)}gacha har kuni zanjirni tasodifiy joydan boshlab aytasiz (oldinga va orqaga).",
+                color = colors.text.muted(0.6f),
+                fontSize = 13.sp,
+                fontFamily = OnIkkiFontFamily
+            )
+        }
+        // Start date (if the task began on another day).
+        run {
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.background).padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(text = "Boshlangan sana: ${uzDate(s.start)}", color = colors.text, fontSize = 14.sp, fontFamily = OnIkkiFontFamily, modifier = Modifier.weight(1f))
+                Text(text = "−", color = colors.accent, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftStart(-1) }.padding(horizontal = 12.dp, vertical = 2.dp))
+                Text(text = "+", color = colors.accent, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftStart(1) }.padding(horizontal = 12.dp, vertical = 2.dp))
+            }
+        }
+        run {
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.background).padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = "Maqsad: ${s.goal} ta so'z", color = colors.text, fontSize = 14.sp, fontFamily = OnIkkiFontFamily)
+                    Text(text = s.goalDate?.let { "${uzDate(it)}da to'ladi, keyin takrorlash" } ?: "${uzDate(WordChain.END)}gacha to'lmaydi — kuniga ko'proq qo'ying", color = colors.text.muted(0.5f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
+                }
+                Text(text = "−10", color = colors.accent, fontSize = 16.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftGoal(-10) }.padding(horizontal = 10.dp, vertical = 4.dp))
+                Text(text = "+10", color = colors.accent, fontSize = 16.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftGoal(10) }.padding(horizontal = 10.dp, vertical = 4.dp))
+            }
+        }
+        run {
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.background).padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = "Kuniga ${s.perDay} ta yangi so'z", color = colors.text, fontSize = 14.sp, fontFamily = OnIkkiFontFamily)
+                    Text(text = "Bugundan boshlab; o'rganilganlar joyida qoladi", color = colors.text.muted(0.5f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
+                }
+                Text(text = "−", color = colors.accent, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftPerDay(-1) }.padding(horizontal = 12.dp, vertical = 2.dp))
+                Text(text = "+", color = colors.accent, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable { viewModel.shiftPerDay(1) }.padding(horizontal = 12.dp, vertical = 2.dp))
+            }
+        }
+        androidx.compose.foundation.layout.Spacer(Modifier.heightIn(min = 16.dp))
+    }
+}
+
+/** Bugun · Mashqlar · Jadval. */
+@Composable
+private fun ChainTabs(tab: Int, onChange: (Int) -> Unit) {
+    val colors = LocalOnIkkiColors.current
+    Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.surface).padding(3.dp)) {
+        listOf("📅 Bugun", "🎯 Mashqlar", "📋 Jadval").forEachIndexed { i, label ->
+            val on = i == tab
+            Text(
+                text = label,
+                color = if (on) colors.accent else colors.text.muted(0.65f),
+                fontSize = 13.sp,
+                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                fontFamily = OnIkkiFontFamily,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                    .background(if (on) colors.accent.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
+                    .clickable { onChange(i) }.padding(vertical = 9.dp)
+            )
         }
     }
 }
