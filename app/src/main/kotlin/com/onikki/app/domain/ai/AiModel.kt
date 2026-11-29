@@ -45,9 +45,10 @@ data class RouterModel(val id: String, val label: String, val note: String)
 
 object RouterModels {
     val PRESETS = listOf(
-        RouterModel("nvidia/nemotron-3-ultra-550b-a55b:free", "Nemotron 3 Ultra", "Bepul · kuniga ~50 so'rov · o'zbekchasi o'rtacha"),
+        RouterModel("baidu/ernie-5.5-flash-preview:free", "ERNIE 5.5 Flash", "Bepul · eng tezi (~3 s) · o'zbekchasi yaxshi · kuniga ~50 so'rov"),
+        RouterModel("nvidia/nemotron-3-ultra-550b-a55b:free", "Nemotron 3 Ultra", "Bepul · sekinroq (~7 s+) · katta ma'lumotda ancha sekin"),
         RouterModel("google/gemma-4-31b-it:free", "Gemma 4 31B", "Bepul · ba'zan band bo'ladi"),
-        RouterModel("anthropic/claude-haiku-5.5", "Claude Haiku 5.5", "Pullik · tez va arzon"),
+        RouterModel("anthropic/claude-haiku-5.5", "Claude Haiku 5.5", "Pullik · tez (~3 s) va arzon · ma'lumotni eng yaxshi tushunadi"),
         RouterModel("anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5", "Pullik · yaxshi muvozanat"),
         RouterModel("anthropic/claude-opus-5.5", "Claude Opus 5.5", "Pullik · eng aqlli")
     )

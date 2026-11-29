@@ -42,7 +42,7 @@ private const val STYLE = """O'zbek tilida, lotin alifbosida yoz. Markdown ishla
 Summalarni "1 250 000 so'm" ko'rinishida yoz. Faqat berilgan ma'lumotga tayan; ma'lumot yo'q bo'lsa, taxmin qilma — shuni ayt."""
 
 private const val CHAT_SYSTEM = """Sen "On ikki" — foydalanuvchining shaxsiy hayot boshqaruv ilovasidagi yordamchisan.
-Har bir savol bilan birga foydalanuvchining hozirgi holati (vazifalar, odatlar, maqsadlar, moliya, ekran vaqti) yuboriladi — javobni shunga asoslab ber.
+Har bir savol bilan birga foydalanuvchining hozirgi holati yuboriladi: kun rejasi (bloklar, belgilar, haqiqiy vaqt, qilinmaganlik sabablari, "nima qilindi"), dars jadvali va uy vazifalari, vazifalar, odatlar, maqsadlar, moliya, ekran vaqti, ingliz tili va so'z zanjiri, harakat (qadam, joylar, harakatsizlik), qaydlar — javobni shu ma'lumotlarga asoslab ber; yo'q ma'lumotni o'ylab topma.
 Qisqa va amaliy bo'l: odatda 2–6 jumla yoki 3–5 bandli ro'yxat. Aniq raqamlar va nomlarni keltir.
 Ilova ichida biror narsani o'zing o'zgartira olmaysan; kerak bo'lsa, foydalanuvchi qaysi bo'limda nima qilishini ayt (Reja → Maqsadlar, Moliya, va h.k.).
 $STYLE"""
@@ -378,7 +378,8 @@ class AiRepository(private val context: Context, private val db: AppDatabase) {
 
     // ------------------------------------------------------------ snapshot
 
-    enum class Section { PLAN, HABITS, GOALS, MONEY, SCREEN }
+    /** Every part of the app the assistant can see (it gets all of them in the chat). */
+    enum class Section { DAY, PLAN, HABITS, GOALS, MONEY, SCREEN, LEARN, NOTES, MOVE, TIMETABLE }
 
     /** Plain-text picture of the user's current state, read fresh from the database. */
     suspend fun snapshot(sections: Set<Section>): String = withContext(Dispatchers.IO) {
@@ -386,12 +387,112 @@ class AiRepository(private val context: Context, private val db: AppDatabase) {
         val today = now.toLocalDate()
         buildString {
             appendLine("Hozir: $today (${WEEKDAYS_UZ[today.dayOfWeek.value - 1]}), soat ${now.format(TIME)}")
+            if (Section.DAY in sections) runCatching { day(today) }
+            if (Section.TIMETABLE in sections) runCatching { timetable(today) }
             if (Section.PLAN in sections) plan(today)
             if (Section.HABITS in sections) habits(today)
             if (Section.GOALS in sections) goals(today)
             if (Section.MONEY in sections) money(today)
             if (Section.SCREEN in sections) screen(today)
+            if (Section.LEARN in sections) runCatching { learn(today) }
+            if (Section.MOVE in sections) runCatching { move(today) }
+            if (Section.NOTES in sections) runCatching { notes() }
         }.trim()
+    }
+
+    /** The day's own plan (Excel / own week): each block with its mark, real time, why not done, notes. */
+    private suspend fun StringBuilder.day(today: LocalDate) {
+        val store = com.onikki.app.data.local.PlanStore(context)
+        val plan = store.load() ?: return
+        val items = store.itemsOn(plan, today)
+        val marks = store.marks(today)
+        val logs = store.workLogs(today)
+        val reasons = store.reasons(today)
+        val notes = store.workNotes(today)
+        val now = System.currentTimeMillis()
+        val countable = items.filter { !it.free }
+        appendLine("\nKUN REJASI (bugun ${countable.count { marks[it.key] == com.onikki.app.domain.plan.Mark.DONE }}/${countable.size} blok bajarildi):")
+        items.forEach { i ->
+            val mark = when (marks[i.key]) {
+                com.onikki.app.domain.plan.Mark.DONE -> "✓"
+                com.onikki.app.domain.plan.Mark.PARTIAL -> "½"
+                com.onikki.app.domain.plan.Mark.MISSED -> "✗"
+                null -> "○"
+            }
+            val extra = listOfNotNull(
+                logs[i.key]?.takeIf { it.started }?.let { "haqiqatda ${it.minutes(now)}/${i.minutes} daq" + if (it.running) " (hozir ketmoqda)" else "" },
+                reasons[i.key]?.let { "sabab: $it" },
+                notes[i.key]?.takeIf { it.isNotEmpty() }?.let { n -> "qilindi: " + n.joinToString("; ") { it.second } },
+                "bo'sh vaqt".takeIf { i.free }
+            )
+            appendLine("• $mark ${i.start.format(TIME)}–${i.end.format(TIME)} ${i.title}" + if (extra.isEmpty()) "" else " — " + extra.joinToString(", "))
+        }
+        plan.englishOn(today)?.let { e ->
+            appendLine("Bugungi ingliz dasturi (${e.week}-hafta): grammatika — ${e.grammar}; lug'at — ${e.vocab}; listening — ${e.listening}; reading — ${e.reading}; speaking — ${e.speaking}; writing — ${e.writing}")
+        }
+        val week = (1..6).map { store.result(today.minusDays(it.toLong())) }.filter { it.done != null || it.test != null }
+        if (week.isNotEmpty()) appendLine("Oldingi kunlar (reja % / ingliz testi %): " + week.joinToString("; ") { "${it.date.dayOfMonth}: ${it.done ?: "-"}% / ${it.test ?: "-"}%" })
+        val why = com.onikki.app.domain.plan.MissReasons.top((0..6).map { store.reasons(today.minusDays(it.toLong())) })
+        if (why.isNotEmpty()) appendLine("Hafta davomida qilinmaganlik sabablari: " + why.joinToString("; ") { "${it.first} — ${it.second} marta" })
+    }
+
+    /** Classes today and homework waiting. */
+    private suspend fun StringBuilder.timetable(today: LocalDate) {
+        val lessons = com.onikki.app.domain.timetable.Timetable.on(db.timetableDao().observeAll().first(), today)
+        if (lessons.isNotEmpty()) {
+            appendLine("\nDARS JADVALI (bugun):")
+            lessons.forEach { l -> appendLine("• ${l.start.format(TIME)}–${l.end.format(TIME)} ${l.title}${l.place?.let { " ($it)" }.orEmpty()}") }
+        }
+        val hw = db.homeworkDao().observePending().first()
+        if (hw.isNotEmpty()) {
+            appendLine("Uy vazifalari (${hw.size} ta):")
+            hw.take(10).forEach { h -> appendLine("• ${h.subject}: ${h.title} — muddat ${h.dueAt.toLocalDate()} ${h.dueAt.toLocalTime().format(TIME)}") }
+        }
+    }
+
+    /** English: words, reviews, streak, the 150-word chain. */
+    private suspend fun StringBuilder.learn(today: LocalDate) {
+        val words = db.vocabWordDao().observeInPathOrder().first()
+        val days = db.vocabReviewDao().observeActiveDays().first()
+        val due = words.count { com.onikki.app.domain.vocab.Srs.isDue(it, today) }
+        val byStatus = words.groupingBy { it.status }.eachCount()
+        val streak = com.onikki.app.domain.notes.Journal.streak(days.toSet(), today)
+        appendLine("\nINGLIZ TILI: lug'atda ${words.size} so'z (" + byStatus.entries.joinToString(", ") { "${it.key.name.lowercase()}: ${it.value}" } + "), bugun takrorlash kutayotgan $due ta, mashq seriyasi $streak kun, bugun ${if (today in days) "mashq qilindi" else "hali mashq yo'q"}")
+        val prefs = com.onikki.app.data.local.LearnPrefs(context)
+        val start = prefs.chainStart()
+        if (start != null) {
+            val n = com.onikki.app.domain.vocab.WordChain.dayNumber(start, today)
+            val rule = com.onikki.app.ui.learn.ChainWords.rule(prefs, start, today)
+            appendLine("So'z zanjiri: $n-kun, bugun +${rule.newCount(n)} so'z, jami ${rule.reached(n)}/${prefs.chainGoal()} so'z, bugungi kun ${if (n in prefs.chainDone()) "bajarilgan" else "hali bajarilmagan"}")
+        }
+    }
+
+    /** Movement today: steps, distance, places, sitting; the week's steps. */
+    private suspend fun StringBuilder.move(today: LocalDate) {
+        val store = com.onikki.app.data.local.MoveStore(context)
+        val (pts, steps, beats) = store.day(today)
+        if (pts.isEmpty() && steps.isEmpty()) return
+        val d = com.onikki.app.domain.move.MovementAnalysis.analyse(pts, steps, until = System.currentTimeMillis(), beats = beats)
+        val places = store.places()
+        appendLine("\nHARAKAT (bugun): ${d.steps} qadam, ${"%.1f".format(d.meters / 1000)} km, faol yurish ${d.activeMinutes} daq, harakatsiz ${d.inactiveMinutes} daq (eng uzun ${d.longestInactive} daq)")
+        com.onikki.app.domain.move.Places.totals(d.stays, places).take(5).forEach { t ->
+            appendLine("• ${t.place?.name ?: "nomsiz joy"}: ${t.minutes} daq")
+        }
+        if (d.gaps.isNotEmpty()) appendLine("Yozilmagan vaqt: ${d.gaps.sumOf { (a, b) -> (b - a) / 60_000 }} daq (telefon ilovani to'xtatgan)")
+        val week = (1..6).map { i -> today.minusDays(i.toLong()) to store.day(today.minusDays(i.toLong())).second.sumOf { it.steps } }.filter { it.second > 0 }
+        if (week.isNotEmpty()) appendLine("Oldingi kunlar qadamlari: " + week.joinToString("; ") { "${it.first.dayOfMonth}: ${it.second}" })
+    }
+
+    /** The latest notes (locked ones stay private). */
+    private suspend fun StringBuilder.notes() {
+        val list = db.noteDao().observeAll().first().filter { it.deletedAt == null && !it.archived && !it.locked }
+            .sortedWith(compareByDescending<com.onikki.app.data.db.entity.Note> { it.pinned }.thenByDescending { it.updatedAt })
+        if (list.isEmpty()) return
+        appendLine("\nQAYDLAR (oxirgilari, ${list.size} ta jami):")
+        list.take(12).forEach { n ->
+            val text = n.content.replace('\n', ' ').take(160)
+            appendLine("• ${n.title.ifBlank { "(sarlavhasiz)" }}${if (n.pinned) " 📌" else ""}: $text")
+        }
     }
 
     private suspend fun StringBuilder.plan(today: LocalDate) {
