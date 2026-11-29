@@ -258,6 +258,40 @@ private fun ChallengeSettingsCard(settings: ChallengeSettings, update: ((Challen
             )
         }
 
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp).clickable { update { it.copy(mathEnabled = !it.mathEnabled) } }) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = "🧮 Xayolda hisoblash", color = colors.text, fontSize = 15.sp, fontFamily = OnIkkiFontFamily)
+                Text(
+                    text = if (settings.mathEnabled) "Masalan: ${com.onikki.app.domain.math.MentalMath.generate(settings.mathConfig, kotlin.random.Random(7)).text} = ?"
+                    else "O'chiq — hisob masalasi so'ralmaydi",
+                    color = colors.text.muted(0.5f),
+                    fontSize = 11.sp,
+                    fontFamily = OnIkkiFontFamily
+                )
+            }
+            Switch(checked = settings.mathEnabled, onCheckedChange = { on -> update { it.copy(mathEnabled = on) } })
+        }
+        if (settings.mathEnabled) {
+            SheetFieldLabel("Nechta masala yechish kerak")
+            ChipRow(ChallengeSettings.MATH_COUNT_OPTIONS.map { it to "$it ta" }, settings.mathCount) { n -> update { it.copy(mathCount = n) } }
+            SheetFieldLabel("Sonlar necha xonali")
+            ChipRow(com.onikki.app.domain.math.MentalMath.DIGIT_OPTIONS.drop(1).map { it to "$it xonali" }, settings.mathDigits) { d -> update { it.copy(mathDigits = d) } }
+            SheetFieldLabel("Nechta son qatnashadi")
+            ChipRow(com.onikki.app.domain.math.MentalMath.TERM_OPTIONS.map { it to "$it ta" }, settings.mathTerms) { t -> update { it.copy(mathTerms = t) } }
+            SheetFieldLabel("Amallar")
+            ChipRow(com.onikki.app.domain.math.MathOps.entries.map { it to it.label }, settings.mathOps) { o -> update { it.copy(mathOps = o) } }
+            SheetFieldLabel("Natija manfiy bo'lishi mumkinmi")
+            ChipRow(listOf(true to "Ha (masalan −3663)", false to "Yo'q, doim musbat"), settings.mathNegative) { n -> update { it.copy(mathNegative = n) } }
+            SheetFieldLabel("Qanday")
+            ChipRow(listOf(false to "So'zlar bilan birga", true to "Faqat hisob"), settings.mathOnly) { only -> update { it.copy(mathOnly = only) } }
+            Text(
+                text = "Qog'oz va kalkulyatorsiz, xayolda yeching. Ilovani almashtirsangiz masala yangilanadi. Xato bo'lsa to'g'ri javob ko'rsatiladi va yangi masala beriladi.",
+                color = colors.text.muted(0.5f),
+                fontSize = 11.sp,
+                fontFamily = OnIkkiFontFamily
+            )
+        }
+
         SheetFieldLabel("To'g'ri bajargach ilova qancha ochiq tursin")
         ChipRow(ChallengeSettings.GRACE_OPTIONS.map { it to if (it == 0) "Chiqquncha" else "$it daq" }, settings.graceMinutes) { g -> update { it.copy(graceMinutes = g) } }
         Text(

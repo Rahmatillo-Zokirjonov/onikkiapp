@@ -127,7 +127,10 @@ class BlockedScreenActivity : ComponentActivity() {
         } else {
             ChallengeSpec(words = emptyList(), needed = 0, type = settings.questionType, phrase = settings.phrase, graceMinutes = settings.graceMinutes)
         }
-        return spec.copy(chain = chain, chainCount = settings.chainCount, chainOnly = chainOnly)
+        return spec.copy(
+            chain = chain, chainCount = settings.chainCount, chainOnly = chainOnly,
+            mathCount = if (settings.mathEnabled) settings.mathCount else 0, mathConfig = settings.mathConfig, mathOnly = settings.mathEnabled && settings.mathOnly
+        )
     }
 
     /** Back to the app the user was opening (its existing task, not a fresh start). */

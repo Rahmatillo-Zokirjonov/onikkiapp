@@ -33,13 +33,26 @@ data class ChallengeSettings(
     val chainEnabled: Boolean = false,
     val chainCount: Int = 3,
     /** Only the chain questions (no word / phrase task). */
-    val chainOnly: Boolean = false
+    val chainOnly: Boolean = false,
+    /** Mental arithmetic to open an app: [mathCount] problems of [mathDigits]-digit numbers, [mathTerms] of them. */
+    val mathEnabled: Boolean = false,
+    val mathCount: Int = 3,
+    val mathDigits: Int = 3,
+    val mathTerms: Int = 3,
+    val mathOps: com.onikki.app.domain.math.MathOps = com.onikki.app.domain.math.MathOps.PLUS_MINUS,
+    val mathNegative: Boolean = true,
+    /** Only the problems (no word / phrase task). */
+    val mathOnly: Boolean = false
 ) {
+    val mathConfig: com.onikki.app.domain.math.MathConfig
+        get() = com.onikki.app.domain.math.MathConfig(mathDigits, mathTerms, mathOps, mathNegative)
+
     companion object {
         const val DEFAULT_PHRASE = "Men vaqtimni foydali ishlarga sarflayman"
         val WORD_COUNT_OPTIONS = listOf(1, 3, 5, 10)
         val GRACE_OPTIONS = listOf(0, 5, 15, 30, 60)
         val CHAIN_COUNT_OPTIONS = listOf(3, 4, 5, 10)
+        val MATH_COUNT_OPTIONS = listOf(1, 3, 5, 10)
     }
 }
 
@@ -58,6 +71,13 @@ class ChallengeSettingsStore(private val context: Context) {
         val chainEnabled = booleanPreferencesKey("chain_enabled")
         val chainCount = intPreferencesKey("chain_count")
         val chainOnly = booleanPreferencesKey("chain_only")
+        val mathEnabled = booleanPreferencesKey("math_enabled")
+        val mathCount = intPreferencesKey("math_count")
+        val mathDigits = intPreferencesKey("math_digits")
+        val mathTerms = intPreferencesKey("math_terms")
+        val mathOps = stringPreferencesKey("math_ops")
+        val mathNegative = booleanPreferencesKey("math_negative")
+        val mathOnly = booleanPreferencesKey("math_only")
     }
 
     val settings: Flow<ChallengeSettings> = context.challengeDataStore.data.map { it.toSettings() }
@@ -76,6 +96,13 @@ class ChallengeSettingsStore(private val context: Context) {
             prefs[Keys.chainEnabled] = next.chainEnabled
             prefs[Keys.chainCount] = next.chainCount
             prefs[Keys.chainOnly] = next.chainOnly
+            prefs[Keys.mathEnabled] = next.mathEnabled
+            prefs[Keys.mathCount] = next.mathCount
+            prefs[Keys.mathDigits] = next.mathDigits
+            prefs[Keys.mathTerms] = next.mathTerms
+            prefs[Keys.mathOps] = next.mathOps.name
+            prefs[Keys.mathNegative] = next.mathNegative
+            prefs[Keys.mathOnly] = next.mathOnly
         }
     }
 
@@ -92,7 +119,14 @@ class ChallengeSettingsStore(private val context: Context) {
             phrase = this[Keys.phrase]?.takeIf { it.isNotBlank() } ?: defaults.phrase,
             chainEnabled = this[Keys.chainEnabled] ?: defaults.chainEnabled,
             chainCount = this[Keys.chainCount] ?: defaults.chainCount,
-            chainOnly = this[Keys.chainOnly] ?: defaults.chainOnly
+            chainOnly = this[Keys.chainOnly] ?: defaults.chainOnly,
+            mathEnabled = this[Keys.mathEnabled] ?: defaults.mathEnabled,
+            mathCount = this[Keys.mathCount] ?: defaults.mathCount,
+            mathDigits = this[Keys.mathDigits] ?: defaults.mathDigits,
+            mathTerms = this[Keys.mathTerms] ?: defaults.mathTerms,
+            mathOps = this[Keys.mathOps]?.let { runCatching { com.onikki.app.domain.math.MathOps.valueOf(it) }.getOrNull() } ?: defaults.mathOps,
+            mathNegative = this[Keys.mathNegative] ?: defaults.mathNegative,
+            mathOnly = this[Keys.mathOnly] ?: defaults.mathOnly
         )
     }
 }

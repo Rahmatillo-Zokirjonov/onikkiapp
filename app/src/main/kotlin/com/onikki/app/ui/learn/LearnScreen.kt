@@ -61,7 +61,7 @@ import com.onikki.app.ui.theme.muted
 import com.onikki.app.ui.vocabulary.rememberSpeaker
 
 @Composable
-fun LearnRoute(onBack: () -> Unit) {
+fun LearnRoute(onBack: () -> Unit, onMath: () -> Unit = {}) {
     val viewModel: LearnViewModel = viewModel()
     val home by viewModel.home.collectAsState()
     val session by viewModel.session.collectAsState()
@@ -136,7 +136,7 @@ fun LearnRoute(onBack: () -> Unit) {
         LearnStatsScreen(stats, onBack = { statsOpen = false }, modes = modes)
     } else if (s == null) {
         BackHandler(onBack = onBack)
-        LearnHome(home, hearts, settings, viewModel, onBack, onStats = { statsOpen = true }, onListening = { listeningOpen = true }, onVerbs = { verbsOpen = true }, onGrammar = { grammarOpen = true }, onPodcasts = { podcastsOpen = true }, onSpeaking = { speakingOpen = true }, onChain = { chainOpen = true }, onFlash = { flashOpen = true }, onLesson = { lessonOpen = true }, onProgram = { programOpen = true }, onPairs = { pairsOpen = true }, onFamilies = { familiesOpen = true })
+        LearnHome(home, hearts, settings, viewModel, onBack, onStats = { statsOpen = true }, onListening = { listeningOpen = true }, onVerbs = { verbsOpen = true }, onGrammar = { grammarOpen = true }, onPodcasts = { podcastsOpen = true }, onSpeaking = { speakingOpen = true }, onChain = { chainOpen = true }, onFlash = { flashOpen = true }, onLesson = { lessonOpen = true }, onProgram = { programOpen = true }, onPairs = { pairsOpen = true }, onFamilies = { familiesOpen = true }, onMath = onMath)
     } else {
         BackHandler(onBack = viewModel::close)
         when {
@@ -167,7 +167,8 @@ private fun LearnHome(
     onLesson: () -> Unit,
     onProgram: () -> Unit,
     onPairs: () -> Unit,
-    onFamilies: () -> Unit
+    onFamilies: () -> Unit,
+    onMath: () -> Unit = {}
 ) {
     val colors = LocalOnIkkiColors.current
     var settingsOpen by remember { mutableStateOf(false) }
@@ -333,6 +334,12 @@ private fun LearnHome(
             TileRow(
                 { m -> Tile(Glyph.CALENDAR, colors.planAccent, "Dastur", "12 hafta, kunma-kun", null, true, m, onProgram) },
                 { m -> Tile(Glyph.CHART, colors.noteAccent, "Statistika", "${state.totalXp} XP jami", null, true, m, onStats) }
+            )
+        }
+        item {
+            TileRow(
+                { m -> Tile(Glyph.GRID, colors.habitAccent, "Xayolda hisoblash", "344 + 558 − 5547 = ?", null, true, m, onMath) },
+                { m -> Box(modifier = m) }
             )
         }
         if (state.units.isNotEmpty()) item { GroupTitle("📚 Dars yo'li: to'plamlar bo'yicha") }

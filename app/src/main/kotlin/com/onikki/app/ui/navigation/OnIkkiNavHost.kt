@@ -46,6 +46,7 @@ private const val ROUTE_DAY_REVIEW = "day_review"
 private const val ROUTE_ASSISTANT = "assistant"
 private const val ROUTE_WORD_CHAIN = "word_chain"
 private const val ROUTE_TODAY_PLAN = "today_plan"
+private const val ROUTE_MATH = "math"
 
 private fun OnIkkiTab.route(): String = name.lowercase()
 
@@ -102,6 +103,7 @@ fun OnIkkiNavHost(navController: NavHostController = rememberNavController()) {
         MoreItem("Dars jadvali", Glyph.CALENDAR, colors.planAccent) { openPlan("TIMETABLE") },
         MoreItem("Eslatmalar", Glyph.BELL, colors.noteAccent) { open(ROUTE_REMINDERS) },
         MoreItem("So'z yodlash", Glyph.KEY, colors.habitAccent) { open(ROUTE_VOCABULARY) },
+        MoreItem("Xayolda hisoblash", Glyph.GRID, colors.habitAccent) { open(ROUTE_MATH) },
         MoreItem("Kun tahlili", Glyph.MOON, colors.noteAccent) { open(ROUTE_DAY_REVIEW) },
         MoreItem("AI yordamchi", Glyph.SPARKLE, colors.accent) { open(ROUTE_ASSISTANT) },
         MoreItem("Sozlamalar", Glyph.GEAR, colors.neutral300) { open(ROUTE_SETTINGS) }
@@ -123,7 +125,8 @@ fun OnIkkiNavHost(navController: NavHostController = rememberNavController()) {
                     )
                 }
                 composable(OnIkkiTab.MONEY.route()) { FinanceSectionRoute() }
-                composable(OnIkkiTab.WORDS.route()) { com.onikki.app.ui.learn.LearnRoute(onBack = { navigateToTab(OnIkkiTab.HOME) }) }
+                composable(OnIkkiTab.WORDS.route()) { com.onikki.app.ui.learn.LearnRoute(onBack = { navigateToTab(OnIkkiTab.HOME) }, onMath = { open(ROUTE_MATH) }) }
+                composable(ROUTE_MATH) { com.onikki.app.ui.math.MentalMathRoute(onBack = back) }
                 composable(OnIkkiTab.BLOCK.route()) {
                     ScreenTimeRoute(onBack = { navigateToTab(OnIkkiTab.HOME) }, onOpenVocabulary = { open(ROUTE_VOCABULARY) })
                 }

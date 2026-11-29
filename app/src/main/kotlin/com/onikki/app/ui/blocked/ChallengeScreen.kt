@@ -80,7 +80,11 @@ data class ChallengeSpec(
     val chain: List<com.onikki.app.domain.vocab.ImportedWord> = emptyList(),
     val chainCount: Int = 0,
     /** The chain questions replace the word / phrase task. */
-    val chainOnly: Boolean = false
+    val chainOnly: Boolean = false,
+    /** Mental arithmetic after the rest (or instead of it): [mathCount] problems at [mathConfig]. */
+    val mathCount: Int = 0,
+    val mathConfig: com.onikki.app.domain.math.MathConfig = com.onikki.app.domain.math.MathConfig(),
+    val mathOnly: Boolean = false
 )
 
 /**
@@ -111,16 +115,22 @@ fun ChallengeScreen(
         OnIkkiCard(modifier = Modifier.fillMaxWidth(), padding = androidx.compose.foundation.layout.PaddingValues(18.dp), gap = 12.dp) {
             Text(text = "$appName ni ochish uchun".uppercase(), color = colors.accent, style = OnIkkiType.kicker)
             val hasChain = spec.chain.size >= 2 && spec.chainCount > 0
-            // Phase 0: the usual task; phase 1: the chain questions (if on).
-            var phase by remember { mutableIntStateOf(if (hasChain && spec.chainOnly) 1 else 0) }
-            val taskDone = { if (hasChain) phase = 1 else onPassed() }
+            val hasMath = spec.mathCount > 0
+            // Phase 0: the usual task; 1: the chain questions; 2: mental arithmetic (each if on).
+            var phase by remember { mutableIntStateOf(if (hasMath && spec.mathOnly) 2 else if (hasChain && spec.chainOnly) 1 else 0) }
+            val chainDone = { if (hasMath) phase = 2 else onPassed() }
+            val taskDone = { if (hasChain) phase = 1 else chainDone() }
             when {
-                phase == 1 -> ChainQuizTask(spec.chain, spec.chainCount, onPassed)
+                phase == 2 -> com.onikki.app.ui.math.MathTask(spec.mathConfig, spec.mathCount, onPassed)
+                phase == 1 -> ChainQuizTask(spec.chain, spec.chainCount, chainDone)
                 spec.words.isNotEmpty() -> LearnQuiz(spec, onAnswer, taskDone)
                 else -> PhraseTask(spec.phrase.orEmpty(), taskDone)
             }
             if (hasChain && phase == 0) {
                 Text(text = "🔗 Keyin ${spec.chainCount} ta zanjir savoli", color = colors.text.muted(0.45f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
+            }
+            if (hasMath && phase < 2) {
+                Text(text = "🧮 Keyin ${spec.mathCount} ta hisob masalasi", color = colors.text.muted(0.45f), fontSize = 11.sp, fontFamily = OnIkkiFontFamily)
             }
             Text(
                 text = if (spec.graceMinutes <= 0) "To'g'ri bajarsangiz, ilovadan chiqquningizcha ochiq turadi."
