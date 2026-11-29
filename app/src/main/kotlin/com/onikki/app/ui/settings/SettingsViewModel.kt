@@ -44,7 +44,7 @@ class SettingsViewModel(
     init {
         refreshPermissions()
         viewModelScope.launch {
-            combine(locationStore.city, apiKeyStore.apiKey) { city, key -> city to !key.isNullOrBlank() }
+            combine(locationStore.city, apiKeyStore.activeKey) { city, key -> city to !key.isNullOrBlank() }
                 .collect { (city, hasKey) -> _uiState.update { it.copy(selectedCity = city, hasApiKey = hasKey) } }
         }
         viewModelScope.launch {
@@ -91,7 +91,7 @@ class SettingsViewModel(
     fun saveApiKey(key: String) {
         if (key.isBlank()) return
         viewModelScope.launch {
-            apiKeyStore.setApiKey(key.trim())
+            apiKeyStore.saveAnyKey(key)
             _uiState.update { it.copy(isApiKeySheetOpen = false) }
         }
     }

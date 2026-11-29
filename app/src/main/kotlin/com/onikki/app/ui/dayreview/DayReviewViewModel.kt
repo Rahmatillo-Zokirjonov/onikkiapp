@@ -133,7 +133,7 @@ class DayReviewViewModel(
     fun saveApiKey(key: String) {
         if (key.isBlank()) return
         viewModelScope.launch {
-            apiKeyStore.setApiKey(key.trim())
+            apiKeyStore.saveAnyKey(key)
             ai.update { it.copy(isApiKeySheetOpen = false, hasApiKey = true) }
             val day = uiState.value.day
             if (day?.review != null && repository.hasInternet()) fetchAi(day)

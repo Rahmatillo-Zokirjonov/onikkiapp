@@ -29,3 +29,28 @@ enum class AiEffort(val id: String, val label: String, val note: String) {
         fun of(id: String?): AiEffort = entries.firstOrNull { it.id == id } ?: DEFAULT
     }
 }
+
+/** Where the requests go: the user's Anthropic key, or an OpenRouter key (any model there). */
+enum class AiProvider(val id: String, val label: String) {
+    ANTHROPIC("anthropic", "Claude (Anthropic)"),
+    OPENROUTER("openrouter", "OpenRouter");
+
+    companion object {
+        fun of(id: String?): AiProvider = entries.firstOrNull { it.id == id } ?: ANTHROPIC
+    }
+}
+
+/** Ready picks on OpenRouter (any other model id can be typed). Free ones have a daily request limit. */
+data class RouterModel(val id: String, val label: String, val note: String)
+
+object RouterModels {
+    val PRESETS = listOf(
+        RouterModel("nvidia/nemotron-3-ultra-550b-a55b:free", "Nemotron 3 Ultra", "Bepul · kuniga ~50 so'rov · o'zbekchasi o'rtacha"),
+        RouterModel("google/gemma-4-31b-it:free", "Gemma 4 31B", "Bepul · ba'zan band bo'ladi"),
+        RouterModel("anthropic/claude-haiku-5.5", "Claude Haiku 5.5", "Pullik · tez va arzon"),
+        RouterModel("anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5", "Pullik · yaxshi muvozanat"),
+        RouterModel("anthropic/claude-opus-5.5", "Claude Opus 5.5", "Pullik · eng aqlli")
+    )
+    val DEFAULT = PRESETS.first().id
+    fun labelOf(id: String): String = PRESETS.firstOrNull { it.id == id }?.label ?: id
+}

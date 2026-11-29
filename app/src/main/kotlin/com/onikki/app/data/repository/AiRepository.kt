@@ -169,9 +169,9 @@ class AiRepository(private val context: Context, private val db: AppDatabase) {
     )
     private val habits = HabitRepository(db.habitDao(), db.habitLogDao())
 
-    suspend fun hasKey(): Boolean = !keyStore.apiKey.first().isNullOrBlank()
+    suspend fun hasKey(): Boolean = !keyStore.activeKey.first().isNullOrBlank()
 
-    suspend fun saveKey(key: String) = keyStore.setApiKey(key.trim())
+    suspend fun saveKey(key: String) = keyStore.saveAnyKey(key)
 
     /** A tiny request to check the key and the chosen model work; returns the model's reply. */
     suspend fun testConnection(): AiOutcome<String> = call { client ->
@@ -185,10 +185,9 @@ class AiRepository(private val context: Context, private val db: AppDatabase) {
     }
 
     private suspend fun <T> call(block: suspend (ClaudeApiClient) -> AiOutcome<T>): AiOutcome<T> {
-        val key = keyStore.apiKey.first()
-        if (key.isNullOrBlank()) return AiOutcome.NoKey
+        val client = keyStore.client() ?: return AiOutcome.NoKey
         if (!hasInternet()) return AiOutcome.Offline
-        return block(ClaudeApiClient(key, keyStore.model.first(), keyStore.effort.first()))
+        return block(client)
     }
 
     // ------------------------------------------------------------ features

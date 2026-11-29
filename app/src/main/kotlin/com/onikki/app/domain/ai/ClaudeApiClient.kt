@@ -40,7 +40,10 @@ class ClaudeApiClient(
     private val apiKey: String,
     private val model: AiModel = AiModel.DEFAULT,
     /** The user's effort setting; when set it replaces each call's own default. */
-    private val effortSetting: AiEffort? = null
+    private val effortSetting: AiEffort? = null,
+    /** OpenRouter instead of Anthropic: [apiKey] is then an `sk-or-...` key and [routerModel] the model id. */
+    private val provider: AiProvider = AiProvider.ANTHROPIC,
+    private val routerModel: String = RouterModels.DEFAULT
 ) {
 
     private val client = OkHttpClient.Builder()
@@ -62,7 +65,7 @@ class ClaudeApiClient(
         maxTokens: Int = DEFAULT_MAX_TOKENS,
         effort: String = "low",
         jsonSchema: JSONObject? = null
-    ): ClaudeResult = withContext(Dispatchers.IO) {
+    ): ClaudeResult = if (provider == AiProvider.OPENROUTER) sendRouter(systemPrompt, turns, maxTokens, jsonSchema) else withContext(Dispatchers.IO) {
         try {
             // Haiku 4.5 has no effort setting (it would be a 400), so it's only sent where it's accepted.
             val outputConfig = JSONObject()
@@ -114,6 +117,62 @@ class ClaudeApiClient(
         }
     }
 
+    /** OpenRouter (OpenAI-style chat completions): the same answers, any model there. */
+    private suspend fun sendRouter(systemPrompt: String, turns: List<ChatTurn>, maxTokens: Int, jsonSchema: JSONObject?): ClaudeResult = withContext(Dispatchers.IO) {
+        try {
+            val messages = JSONArray()
+            val system = if (jsonSchema != null) "$systemPrompt\n\nReply with JSON only (no markdown), matching this JSON schema:\n$jsonSchema" else systemPrompt
+            messages.put(JSONObject().put("role", "system").put("content", system))
+            turns.forEach { turn -> messages.put(JSONObject().put("role", if (turn.fromUser) "user" else "assistant").put("content", turn.text)) }
+            val requestJson = JSONObject()
+                .put("model", routerModel)
+                .put("max_tokens", maxTokens)
+                .put("messages", messages)
+            if (jsonSchema != null) requestJson.put(
+                "response_format",
+                JSONObject().put("type", "json_schema").put("json_schema", JSONObject().put("name", "answer").put("strict", true).put("schema", jsonSchema))
+            )
+            val request = Request.Builder()
+                .url(ROUTER_ENDPOINT)
+                .addHeader("Authorization", "Bearer $apiKey")
+                .addHeader("content-type", "application/json")
+                .addHeader("X-Title", "On ikki")
+                .post(requestJson.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val bodyText = response.body?.string().orEmpty()
+                val body = runCatching { JSONObject(bodyText) }.getOrNull()
+                val error = body?.optJSONObject("error")
+                if (!response.isSuccessful || error != null) {
+                    val code = error?.optInt("code", response.code) ?: response.code
+                    val message = error?.optJSONObject("metadata")?.optString("raw")?.takeIf { it.isNotBlank() } ?: error?.optString("message") ?: "HTTP ${response.code}"
+                    return@use ClaudeResult.Error(routerError(code, message))
+                }
+                val choice = body?.optJSONArray("choices")?.optJSONObject(0)
+                var text = choice?.optJSONObject("message")?.optString("content").orEmpty().trim()
+                // Some models wrap JSON in a ```json fence even when asked not to.
+                if (jsonSchema != null) text = text.removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+                when {
+                    text.isBlank() -> ClaudeResult.Error("Bo'sh javob qaytdi — boshqa model tanlab ko'ring")
+                    choice?.optString("finish_reason") == "length" && jsonSchema != null -> ClaudeResult.Error("Javob juda uzun bo'lib ketdi, qayta urinib ko'ring")
+                    else -> ClaudeResult.Success(text)
+                }
+            }
+        } catch (e: IOException) {
+            ClaudeResult.Error(e.message ?: "Tarmoq xatosi")
+        } catch (e: JSONException) {
+            ClaudeResult.Error("Javobni o'qib bo'lmadi")
+        }
+    }
+
+    private fun routerError(code: Int, message: String): String = when (code) {
+        401 -> "OpenRouter kaliti noto'g'ri — Sozlamalarda tekshiring"
+        402 -> "OpenRouter hisobida mablag' yetmadi — bepul (:free) model tanlang yoki hisobni to'ldiring"
+        429 -> "Model hozir band yoki kunlik bepul limit tugadi — biroz kutib turing yoki boshqa model tanlang"
+        in 500..599 -> "OpenRouter serveri band — keyinroq urinib ko'ring"
+        else -> message.take(200)
+    }
+
     private fun friendlyError(code: Int, message: String): String = when (code) {
         401 -> "API kalit noto'g'ri — Sozlamalarda tekshiring"
         403 -> "Bu kalitga ruxsat yo'q: $message"
@@ -124,6 +183,7 @@ class ClaudeApiClient(
 
     companion object {
         private const val ENDPOINT = "https://api.anthropic.com/v1/messages"
+        private const val ROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
         private const val API_VERSION = "2023-06-01"
         const val DEFAULT_MAX_TOKENS = 4096
     }
