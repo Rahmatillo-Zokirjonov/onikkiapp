@@ -22,8 +22,8 @@ android {
         applicationId = "com.onikki.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 62
-        versionName = "3.11.0"
+        versionCode = 63
+        versionName = "3.12.0"
     }
 
     signingConfigs {

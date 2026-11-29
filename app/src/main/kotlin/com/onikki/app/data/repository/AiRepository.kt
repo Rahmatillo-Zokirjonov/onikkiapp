@@ -371,6 +371,27 @@ class AiRepository(private val context: Context, private val db: AppDatabase) {
         }
     }
 
+    /** A fresh IELTS listening test for [part] at [level] (optionally on the week's topic). */
+    suspend fun ieltsListening(part: Int, level: String, topic: String?): AiOutcome<com.onikki.app.domain.ielts.ListeningTest> = call { client ->
+        val ielts = com.onikki.app.domain.ielts.IeltsListening
+        // Free models sometimes return broken JSON: one more try before giving up.
+        var outcome: AiOutcome<com.onikki.app.domain.ielts.ListeningTest> = AiOutcome.Failed("Test noto'g'ri tuzildi")
+        for (attempt in 1..2) {
+            val r = client.send(
+                "You write IELTS Listening practice material. Reply with JSON only.",
+                listOf(ChatTurn(true, ielts.prompt(part, level, topic))),
+                maxTokens = 6000,
+                jsonSchema = ielts.SCHEMA
+            )
+            outcome = when (r) {
+                is ClaudeResult.Success -> ielts.fromJson(r.text, part, level)?.let { AiOutcome.Ok(it) } ?: AiOutcome.Failed("Test noto'g'ri tuzildi (bu model JSON'ni buzdi — Claude Haiku yaxshiroq)")
+                is ClaudeResult.Error -> return@call AiOutcome.Failed(r.message)
+            }
+            if (outcome is AiOutcome.Ok) break
+        }
+        outcome
+    }
+
     private inline fun <T> ClaudeResult.toOutcome(map: (String) -> T): AiOutcome<T> = when (this) {
         is ClaudeResult.Success -> AiOutcome.Ok(map(text))
         is ClaudeResult.Error -> AiOutcome.Failed(message)

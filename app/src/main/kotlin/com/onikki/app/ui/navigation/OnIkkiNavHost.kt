@@ -47,6 +47,7 @@ private const val ROUTE_ASSISTANT = "assistant"
 private const val ROUTE_WORD_CHAIN = "word_chain"
 private const val ROUTE_TODAY_PLAN = "today_plan"
 private const val ROUTE_MATH = "math"
+private const val ROUTE_IELTS = "ielts_listening"
 
 private fun OnIkkiTab.route(): String = name.lowercase()
 
@@ -125,7 +126,8 @@ fun OnIkkiNavHost(navController: NavHostController = rememberNavController()) {
                     )
                 }
                 composable(OnIkkiTab.MONEY.route()) { FinanceSectionRoute() }
-                composable(OnIkkiTab.WORDS.route()) { com.onikki.app.ui.learn.LearnRoute(onBack = { navigateToTab(OnIkkiTab.HOME) }, onMath = { open(ROUTE_MATH) }) }
+                composable(OnIkkiTab.WORDS.route()) { com.onikki.app.ui.learn.LearnRoute(onBack = { navigateToTab(OnIkkiTab.HOME) }, onMath = { open(ROUTE_MATH) }, onIelts = { open(ROUTE_IELTS) }) }
+                composable(ROUTE_IELTS) { com.onikki.app.ui.ielts.IeltsListeningRoute(onBack = back) }
                 composable(ROUTE_MATH) { com.onikki.app.ui.math.MentalMathRoute(onBack = back) }
                 composable(OnIkkiTab.BLOCK.route()) {
                     ScreenTimeRoute(onBack = { navigateToTab(OnIkkiTab.HOME) }, onOpenVocabulary = { open(ROUTE_VOCABULARY) })

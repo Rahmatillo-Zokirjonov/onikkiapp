@@ -61,7 +61,7 @@ import com.onikki.app.ui.theme.muted
 import com.onikki.app.ui.vocabulary.rememberSpeaker
 
 @Composable
-fun LearnRoute(onBack: () -> Unit, onMath: () -> Unit = {}) {
+fun LearnRoute(onBack: () -> Unit, onMath: () -> Unit = {}, onIelts: () -> Unit = {}) {
     val viewModel: LearnViewModel = viewModel()
     val home by viewModel.home.collectAsState()
     val session by viewModel.session.collectAsState()
@@ -136,7 +136,7 @@ fun LearnRoute(onBack: () -> Unit, onMath: () -> Unit = {}) {
         LearnStatsScreen(stats, onBack = { statsOpen = false }, modes = modes)
     } else if (s == null) {
         BackHandler(onBack = onBack)
-        LearnHome(home, hearts, settings, viewModel, onBack, onStats = { statsOpen = true }, onListening = { listeningOpen = true }, onVerbs = { verbsOpen = true }, onGrammar = { grammarOpen = true }, onPodcasts = { podcastsOpen = true }, onSpeaking = { speakingOpen = true }, onChain = { chainOpen = true }, onFlash = { flashOpen = true }, onLesson = { lessonOpen = true }, onProgram = { programOpen = true }, onPairs = { pairsOpen = true }, onFamilies = { familiesOpen = true }, onMath = onMath)
+        LearnHome(home, hearts, settings, viewModel, onBack, onStats = { statsOpen = true }, onListening = { listeningOpen = true }, onVerbs = { verbsOpen = true }, onGrammar = { grammarOpen = true }, onPodcasts = { podcastsOpen = true }, onSpeaking = { speakingOpen = true }, onChain = { chainOpen = true }, onFlash = { flashOpen = true }, onLesson = { lessonOpen = true }, onProgram = { programOpen = true }, onPairs = { pairsOpen = true }, onFamilies = { familiesOpen = true }, onMath = onMath, onIelts = onIelts)
     } else {
         BackHandler(onBack = viewModel::close)
         when {
@@ -168,7 +168,8 @@ private fun LearnHome(
     onProgram: () -> Unit,
     onPairs: () -> Unit,
     onFamilies: () -> Unit,
-    onMath: () -> Unit = {}
+    onMath: () -> Unit = {},
+    onIelts: () -> Unit = {}
 ) {
     val colors = LocalOnIkkiColors.current
     var settingsOpen by remember { mutableStateOf(false) }
@@ -339,7 +340,7 @@ private fun LearnHome(
         item {
             TileRow(
                 { m -> Tile(Glyph.GRID, colors.habitAccent, "Xayolda hisoblash", "344 + 558 − 5547 = ?", null, true, m, onMath) },
-                { m -> Box(modifier = m) }
+                { m -> Tile(Glyph.WAVE, colors.planAccent, "IELTS Listening", "4 qism · aksentlar · band", null, true, m, onIelts) }
             )
         }
         if (state.units.isNotEmpty()) item { GroupTitle("📚 Dars yo'li: to'plamlar bo'yicha") }
